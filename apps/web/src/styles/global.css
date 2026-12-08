@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  /* Identité « Syll Électronique » : bleu électrique, nuit et ambre. */
+  /* Bleu vif : décoratif uniquement (logo, halos). */
+  --color-logo: #3b82f6;
+  /* Bleu des boutons et liens : contraste ≥ 4,5:1 avec le blanc. */
+  --color-brand: #1d4ed8;
+  --color-brand-dark: #1e3a8a;
+  /* Fond sombre de l'en-tête, de la bannière et du pied de page. */
+  --color-night: #0b1324;
+  --color-night-2: #16213b;
+  --color-accent: #f59e0b;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-surface: #f3f5f9;
+  --color-ok: #15803d;
+  --color-warn: #b45309;
+  /* Rouge promotion : contraste ≥ 4,5:1 sur blanc. */
+  --color-promo: #c81e1e;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-surface text-ink font-sans antialiased;
+  }
+  h1,
+  h2 {
+    @apply tracking-tight;
+  }
+  a,
+  button,
+  select,
+  input {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+  }
+}
+
+/* Textes des pages d'information (à propos, conditions de vente, FAQ…). */
+@layer components {
+  .info-text {
+    @apply text-[15px] leading-relaxed text-ink;
+  }
+  .info-text h1 {
+    @apply text-2xl font-bold leading-tight;
+  }
+  .info-text h2 {
+    @apply mt-7 text-lg font-bold text-brand-dark;
+  }
+  .info-text h3 {
+    @apply mt-4 font-semibold;
+  }
+  .info-text p,
+  .info-text ul,
+  .info-text ol {
+    @apply mt-3;
+  }
+  .info-text ul {
+    @apply list-disc space-y-1 pl-5;
+  }
+  .info-text ol {
+    @apply list-decimal space-y-1 pl-5;
+  }
+  .info-text a:not(.button) {
+    @apply font-medium text-brand underline;
+  }
+  .info-text strong {
+    @apply font-semibold;
+  }
+}
+
+/* Bandeau défilant de l'en-tête : la piste contient deux copies du texte et glisse d'une copie. */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-track {
+  animation: marquee 30s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}

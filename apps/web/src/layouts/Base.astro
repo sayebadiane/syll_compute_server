@@ -1,0 +1,259 @@
+---
+import "../styles/global.css";
+import CategoryIcon from "../components/CategoryIcon.astro";
+import Logo from "../components/Logo.astro";
+import { api } from "../lib/api";
+import { categoryIcon } from "../lib/category-icon";
+import { INFO_PAGES } from "../lib/info-pages";
+import { absoluteUrl, jsonLdString } from "../lib/seo";
+import { formatPhone, POLICY, SITE } from "../lib/site";
+import { WHATSAPP_NUMBER, whatsappLink } from "../lib/whatsapp";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** URL absolue de l'image d'aperçu (partage WhatsApp, Facebook…). */
+  image?: string;
+  /** Adresse de référence de la page pour Google (chemin). Par défaut : le chemin sans paramètres. */
+  canonical?: string;
+  /** Page à ne pas faire apparaître dans Google (panier, commande, recherches…). */
+  noindex?: boolean;
+  ogType?: "website" | "product";
+  /** Données structurées schema.org ajoutées à la page. */
+  jsonLd?: object[];
+}
+
+const {
+  title,
+  image,
+  canonical = Astro.url.pathname,
+  noindex = false,
+  ogType = "website",
+  jsonLd = [],
+  description = "Ordinateurs portables neufs et venant, téléphones, audio, TV et accessoires à Dakar. Livraison gratuite, paiement à la livraison, Wave ou Orange Money.",
+} = Astro.props;
+const fullTitle =
+  title === "Accueil"
+    ? `${SITE.name} — Ordinateurs portables et matériel informatique à Dakar, Sénégal`
+    : `${title} | ${SITE.name}`;
+const canonicalUrl = absoluteUrl(canonical);
+const query = Astro.url.searchParams.get("q") ?? "";
+const whatsapp = whatsappLink("Bonjour Syll Électronique, j'ai une question.");
+// Rayons du menu : si le catalogue est indisponible, la page s'affiche simplement sans menu.
+const categories = await api.listCategories().catch(() => []);
+const TOP_BAR = [
+  "Livraison gratuite à Dakar",
+  "Paiement à la livraison",
+  "Wave et Orange Money acceptés",
+  `Garantie ${POLICY.warrantyMonths} mois`,
+  `Échange sous ${POLICY.exchangeDays} jours`,
+  "Livraison gratuite jusqu'aux Baux Maraîchers pour les régions",
+];
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1324" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {noindex ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={canonicalUrl} />}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content="fr_SN" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:image" content={image ?? absoluteUrl("/logo.png")} />
+    <meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />
+    {jsonLd.map((data) => <script is:inline type="application/ld+json" set:html={jsonLdString(data)} />)}
+  </head>
+  <body class="min-h-dvh flex flex-col">
+    <!-- Bandeau d'informations défilant (immobile si l'appareil demande moins d'animations). -->
+    <div class="bg-night-2 text-xs text-white/80">
+      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5">
+        <div class="marquee min-w-0 flex-1 overflow-hidden" aria-label="Nos engagements">
+          <div class="marquee-track flex w-max">
+            {
+              [0, 1].map((copy) => (
+                <ul class="flex shrink-0 items-center" aria-hidden={copy === 1 ? "true" : undefined}>
+                  {TOP_BAR.map((text) => (
+                    <li class="flex items-center gap-2 whitespace-nowrap pr-8">
+                      <span class="size-1 rounded-full bg-white/50" aria-hidden="true" />
+                      {text}
+                    </li>
+                  ))}
+                </ul>
+              ))
+            }
+          </div>
+        </div>
+        {
+          whatsapp && (
+            <a href={whatsapp} rel="noopener" class="hidden shrink-0 font-semibold text-white hover:underline sm:block">
+              WhatsApp {formatPhone(WHATSAPP_NUMBER)}
+            </a>
+          )
+        }
+      </div>
+    </div>
+
+    <header class="sticky top-0 z-30 bg-night text-white shadow-lg shadow-night/20">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
+        <a href="/" class="shrink-0" aria-label={`${SITE.name} — accueil`}>
+          <Logo />
+        </a>
+        <div class="ml-auto flex items-center gap-1 sm:order-last">
+          <a href="/catalogue" class="hidden rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10 md:block">Catalogue</a>
+          <a href="/panier" class="relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10" aria-label="Panier">
+            <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2" />
+              <circle cx="9.5" cy="20" r="1.3" /><circle cx="17.5" cy="20" r="1.3" />
+            </svg>
+            <span class="hidden sm:inline">Panier</span>
+            <span data-cart-count hidden class="absolute -top-0.5 left-7 min-w-5 rounded-full bg-brand px-1.5 text-center text-xs font-bold leading-5 text-white"></span>
+          </a>
+        </div>
+        <form action="/catalogue" method="get" role="search" class="relative flex w-full sm:w-auto sm:flex-1">
+          <label for="search" class="sr-only">Rechercher un produit</label>
+          <input
+            id="search"
+            name="q"
+            type="search"
+            value={query}
+            placeholder="Rechercher : iPhone, HP, écouteurs…"
+            maxlength="100"
+            class="w-full min-w-0 rounded-l-xl border-0 bg-white px-4 py-2.5 text-ink placeholder:text-muted"
+          />
+          <button type="submit" class="flex items-center gap-1.5 rounded-r-xl bg-brand px-4 font-semibold text-white hover:bg-brand-dark" aria-label="Rechercher">
+            <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    {
+      categories.length > 0 && (
+        <nav aria-label="Rayons" class="border-b border-line bg-white">
+          <ul class="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-1.5 text-sm font-medium">
+            <li class="shrink-0">
+              <a href="/catalogue" class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 hover:bg-surface hover:text-brand">
+                <CategoryIcon icon="grid" class="size-4" /> Tout
+              </a>
+            </li>
+            {categories.map((c) => (
+              <li class="shrink-0">
+                <a href={`/categorie/${c.slug}`} class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 hover:bg-surface hover:text-brand">
+                  <CategoryIcon icon={categoryIcon(c.name)} class="size-4" /> {c.name}
+                </a>
+              </li>
+            ))}
+            <li class="shrink-0">
+              <a href="/catalogue?promo=1" class="flex items-center rounded-lg px-3 py-1.5 font-semibold text-promo hover:bg-promo/5">Promotions</a>
+            </li>
+          </ul>
+        </nav>
+      )
+    }
+
+    <main class="flex-1 mx-auto w-full max-w-6xl px-4 py-5">
+      <slot />
+    </main>
+
+    <footer class="mt-10 bg-night text-sm text-white/70">
+      <div class="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Logo />
+          <p class="mt-3 leading-relaxed">
+            Ordinateurs neufs et venant, téléphones, audio, TV et accessoires. Garantie 12 mois, livraison partout au Sénégal.
+          </p>
+          <p class="mt-3">Dakar, Sénégal</p>
+        </div>
+        <div>
+          <p class="font-semibold uppercase tracking-wider text-white text-xs">Nous contacter</p>
+          <ul class="mt-3 space-y-2">
+            {
+              whatsapp && (
+                <li>
+                  WhatsApp :{" "}
+                  <a href={whatsapp} rel="noopener" class="font-medium text-white hover:text-white hover:underline">
+                    {formatPhone(WHATSAPP_NUMBER)}
+                  </a>
+                </li>
+              )
+            }
+            {
+              SITE.phones.map((phone) => (
+                <li>
+                  Tél. :{" "}
+                  <a href={`tel:+${phone}`} class="font-medium text-white hover:text-white hover:underline">
+                    {formatPhone(phone)}
+                  </a>
+                </li>
+              ))
+            }
+            {
+              SITE.emails.map((email) => (
+                <li>
+                  <a href={`mailto:${email}`} class="font-medium text-white break-all hover:text-white hover:underline">
+                    {email}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <nav aria-label="Informations">
+          <p class="font-semibold uppercase tracking-wider text-white text-xs">Informations</p>
+          <ul class="mt-3 space-y-2">
+            {
+              INFO_PAGES.map((page) => (
+                <li>
+                  <a href={page.path} class="hover:text-white hover:underline">
+                    {page.title}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+        <div>
+          <p class="font-semibold uppercase tracking-wider text-white text-xs">Paiement</p>
+          <ul class="mt-3 flex flex-wrap gap-2">
+            {["À la livraison", "Wave", "Orange Money"].map((method) => (
+              <li class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 font-medium text-white">{method}</li>
+            ))}
+          </ul>
+          <p class="mt-4 leading-relaxed">Livraison gratuite à Dakar et jusqu'à la gare des Baux Maraîchers pour les régions.</p>
+        </div>
+      </div>
+      <div class="border-t border-white/10">
+        <p class="mx-auto max-w-6xl px-4 py-4 text-xs text-white/50">© {new Date().getFullYear()} {SITE.name} · Prix en FCFA, toutes taxes comprises</p>
+      </div>
+    </footer>
+
+    <script>
+      // Compteur du panier lu dans le cookie : les pages restent cachables, identiques pour tous.
+      const match = document.cookie.match(/(?:^|; )panier=([^;]*)/);
+      const count = match
+        ? decodeURIComponent(match[1] ?? "")
+            .split(",")
+            .reduce((sum, part) => sum + (Number(part.split(":")[1]) || 0), 0)
+        : 0;
+      const badge = document.querySelector<HTMLElement>("[data-cart-count]");
+      if (badge && count > 0) {
+        badge.textContent = String(count);
+        badge.hidden = false;
+      }
+
+      import { setupLiveSearch } from "../scripts/live-search";
+      const searchInput = document.querySelector<HTMLInputElement>("#search");
+      if (searchInput) setupLiveSearch(searchInput);
+    </script>
+  </body>
+</html>

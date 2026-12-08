@@ -1,0 +1,91 @@
+---
+import { DELIVERY_ZONE_LABELS } from "@syll/shared";
+import InfoPage from "../components/InfoPage.astro";
+import { LEGAL_UPDATED_AT } from "../lib/info-pages";
+import { setPublicCache } from "../lib/page";
+import { formatPhone, POLICY, SITE } from "../lib/site";
+import { WHATSAPP_NUMBER } from "../lib/whatsapp";
+
+setPublicCache(Astro);
+---
+
+<InfoPage
+  title="Conditions de vente"
+  description="Conditions générales de vente de Syll Électronique : commande, prix en FCFA, paiement, livraison au Sénégal, garantie et protection des données."
+  updatedAt={LEGAL_UPDATED_AT}
+>
+  <p>
+    Les présentes conditions s'appliquent à toute commande passée sur ce site auprès de <strong>{SITE.name}</strong>,
+    Dakar, Sénégal (le « vendeur »). Passer une commande vaut acceptation de ces conditions.
+  </p>
+
+  <h2>1. Vendeur</h2>
+  <ul>
+    <li>{SITE.name}, Dakar, Sénégal</li>
+    <li>WhatsApp : {formatPhone(WHATSAPP_NUMBER)} — téléphone : {SITE.phones.map(formatPhone).join(", ")}</li>
+    <li>E-mail : {SITE.emails.join(", ")}</li>
+  </ul>
+
+  <h2>2. Produits</h2>
+  <p>
+    Les produits sont décrits sur leur fiche (photos, caractéristiques, état « Neuf » ou « Venant »). Les photos sont
+    aussi fidèles que possible ; de légères différences d'aspect ne remettent pas en cause la vente. Les produits sont
+    proposés dans la limite des stocks disponibles, affichés en temps réel.
+  </p>
+
+  <h2>3. Prix</h2>
+  <p>
+    Les prix sont indiqués en <strong>francs CFA (FCFA), toutes taxes comprises</strong>. Le prix appliqué est celui
+    affiché au moment de la commande. Les promotions sont valables pendant la période indiquée et dans la limite des
+    stocks.
+  </p>
+
+  <h2>4. Commande</h2>
+  <ol>
+    <li>Vous ajoutez les produits au panier, puis vous indiquez vos coordonnées, votre adresse et votre mode de paiement.</li>
+    <li>À la validation, un numéro de commande (SCS-…) vous est attribué et un récapitulatif s'affiche.</li>
+    <li>Nous vous contactons pour confirmer la commande et organiser la livraison.</li>
+  </ol>
+  <p>
+    Le vendeur peut refuser ou annuler une commande en cas de rupture de stock imprévue, d'informations de livraison
+    incomplètes ou de commande anormale. Vous en êtes alors informé ; aucun paiement n'est conservé.
+  </p>
+
+  <h2>5. Paiement</h2>
+  <ul>
+    <li><strong>À la livraison</strong>, en espèces, à la réception du produit ;</li>
+    <li><strong>Wave</strong> ou <strong>Orange Money</strong> : nous vous contactons d'abord pour confirmer la commande, puis vous communiquons les informations de paiement.</li>
+  </ul>
+
+  <h2>6. Livraison</h2>
+  <ul>
+    <li><strong>{DELIVERY_ZONE_LABELS.dakar.title}</strong> : {DELIVERY_ZONE_LABELS.dakar.detail} Délai indicatif : 24 h.</li>
+    <li><strong>{DELIVERY_ZONE_LABELS.regions.title}</strong> : {DELIVERY_ZONE_LABELS.regions.detail} Délai indicatif : 48 à 72 h.</li>
+  </ul>
+  <p>
+    Les délais sont donnés à titre indicatif et courent à partir de la confirmation de la commande. Vérifiez le colis en
+    présence du livreur et signalez immédiatement tout produit endommagé ou non conforme.
+  </p>
+
+  <h2>7. Garantie, échange et retours</h2>
+  <p>
+    Chaque appareil est garanti {POLICY.warrantyMonths} mois. Un problème dans les {POLICY.exchangeDays} jours suivant
+    la livraison ? Nous l'échangeons. Les conditions détaillées sont sur la page
+    <a href="/garantie-et-retours">Garantie et retours</a>.
+  </p>
+
+  <h2>8. Données personnelles</h2>
+  <p>
+    Les informations demandées lors de la commande (nom, téléphone, adresse) servent uniquement à traiter et livrer
+    votre commande, à vous contacter à son sujet et à assurer le suivi de la garantie. Elles ne sont ni vendues ni
+    cédées à des tiers, sauf au livreur pour la livraison. Conformément à la loi sénégalaise sur la protection des
+    données personnelles, vous pouvez demander l'accès, la rectification ou la suppression de vos données en nous
+    contactant.
+  </p>
+
+  <h2>9. Réclamations et litiges</h2>
+  <p>
+    Pour toute réclamation, contactez-nous (voir la <a href="/contact">page Contact</a>) : nous cherchons toujours une
+    solution amiable. À défaut, le litige relève des juridictions compétentes de Dakar, selon le droit sénégalais.
+  </p>
+</InfoPage>

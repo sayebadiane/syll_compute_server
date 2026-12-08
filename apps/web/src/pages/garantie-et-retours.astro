@@ -1,0 +1,72 @@
+---
+import InfoPage from "../components/InfoPage.astro";
+import { LEGAL_UPDATED_AT } from "../lib/info-pages";
+import { setPublicCache } from "../lib/page";
+import { POLICY } from "../lib/site";
+import { whatsappLink } from "../lib/whatsapp";
+
+setPublicCache(Astro);
+const whatsapp = whatsappLink("Bonjour, j'ai un problème avec un appareil acheté chez vous. Numéro de commande : ");
+---
+
+<InfoPage
+  title="Garantie et retours"
+  description={`Chaque appareil Syll Électronique est garanti ${POLICY.warrantyMonths} mois. Un problème dans les ${POLICY.exchangeDays} jours ? Nous l'échangeons.`}
+  updatedAt={LEGAL_UPDATED_AT}
+>
+  <p>
+    En résumé : <strong>chaque appareil est garanti {POLICY.warrantyMonths} mois</strong>, et
+    <strong>un problème dans les {POLICY.exchangeDays} jours ? On l'échange.</strong>
+  </p>
+
+  <h2>Échange sous {POLICY.exchangeDays} jours</h2>
+  <p>
+    Si votre appareil présente un défaut de fonctionnement dans les {POLICY.exchangeDays} jours qui suivent la livraison,
+    nous l'échangeons contre un appareil identique ou équivalent. Si aucun appareil équivalent n'est disponible, nous
+    vous proposons un autre modèle ou le remboursement.
+  </p>
+  <p>Pour un échange, l'appareil doit être rendu :</p>
+  <ul>
+    <li>avec ses accessoires (chargeur, câbles…) et, si possible, son emballage ;</li>
+    <li>avec la facture ou le numéro de commande (SCS-…) ;</li>
+    <li>sans dommage physique (choc, chute, liquide).</li>
+  </ul>
+
+  <h2>Garantie de {POLICY.warrantyMonths} mois</h2>
+  <p>
+    Au-delà des {POLICY.exchangeDays} premiers jours et jusqu'à {POLICY.warrantyMonths} mois après l'achat, nous
+    réparons ou remplaçons l'appareil en cas de panne survenue dans le cadre d'une utilisation normale. Cette garantie
+    s'applique aux appareils <strong>neufs</strong> comme aux appareils <strong>venant</strong>.
+  </p>
+
+  <h3>Ce que la garantie ne couvre pas</h3>
+  <ul>
+    <li>la casse, les chocs, les chutes et les dégâts causés par un liquide ;</li>
+    <li>un appareil ouvert ou réparé par une autre personne que notre équipe ;</li>
+    <li>l'usure normale (batterie en fin de vie, rayures) ;</li>
+    <li>les logiciels, virus et données de l'utilisateur.</li>
+  </ul>
+  <p>
+    Pensez à <strong>sauvegarder vos données</strong> avant de nous confier un appareil : nous ne pouvons pas garantir
+    leur conservation pendant une réparation.
+  </p>
+
+  <h2>Comment faire une demande</h2>
+  <ol>
+    <li>
+      Contactez-nous {whatsapp ? <a href={whatsapp} rel="noopener">sur WhatsApp</a> : "sur WhatsApp"} ou par téléphone (voir la
+      <a href="/contact">page Contact</a>) en indiquant votre numéro de commande.
+    </li>
+    <li>Décrivez le problème ; une photo ou une courte vidéo nous aide à aller plus vite.</li>
+    <li>Nous vous indiquons comment déposer ou récupérer l'appareil, puis la solution (échange, réparation ou remboursement).</li>
+  </ol>
+
+  <h2>Produit ne convenant pas</h2>
+  <p>
+    Vérifiez la commande à la livraison : en cas de produit non conforme à votre commande, refusez-le ou signalez-le-nous
+    immédiatement, nous le reprenons. Un appareil qui fonctionne mais ne vous convient plus n'est pas repris, sauf accord
+    de notre part.
+  </p>
+
+  <p>Voir aussi nos <a href="/conditions-de-vente">conditions de vente</a>.</p>
+</InfoPage>

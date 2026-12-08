@@ -1,0 +1,15 @@
+---
+import CatalogView from "../components/CatalogView.astro";
+import { parsePositiveInt } from "../lib/format";
+
+// Ancien format « /catalogue?category=3 » : redirection permanente vers la page de catégorie.
+const legacyCategory = parsePositiveInt(Astro.url.searchParams.get("category"));
+if (legacyCategory) {
+  const params = new URLSearchParams(Astro.url.searchParams);
+  params.delete("category");
+  const qs = params.toString();
+  return Astro.redirect(`/categorie/${legacyCategory}${qs ? `?${qs}` : ""}`, 301);
+}
+---
+
+<CatalogView />

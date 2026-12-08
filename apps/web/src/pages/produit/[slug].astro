@@ -1,0 +1,353 @@
+---
+import { MAX_QUANTITY_PER_LINE } from "@syll/shared";
+import Price from "../../components/Price.astro";
+import ProductImage from "../../components/ProductImage.astro";
+import ProductSection from "../../components/ProductSection.astro";
+import ReviewSection from "../../components/ReviewSection.astro";
+import Stars from "../../components/Stars.astro";
+import Promises from "../../components/Promises.astro";
+import TagBadge from "../../components/TagBadge.astro";
+import Unavailable from "../../components/Unavailable.astro";
+import Base from "../../layouts/Base.astro";
+import { api } from "../../lib/api";
+import { formatPrice, imageUrl, productPhotos, ratingSummary, tagLabel } from "../../lib/format";
+import { loadOrUnavailable, setPublicCache } from "../../lib/page";
+import { clientIp } from "../../lib/session";
+import { idFromSlug } from "../../lib/slug";
+import { absoluteUrl, breadcrumbJsonLd, productJsonLd, productMetaDescription } from "../../lib/seo";
+import { productDetails } from "../../lib/specs";
+import { whatsappLink } from "../../lib/whatsapp";
+
+const slug = Astro.params.slug ?? "";
+
+// Formulaire « Donner mon avis » : envoyé à l'API, puis retour sur la fiche (ou réaffiché avec les erreurs).
+let reviewErrors: Record<string, string> = {};
+let reviewFormError: string | undefined;
+let reviewValues: { name?: string; phone?: string; rating?: number; comment?: string } = {};
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const field = (name: string) => String(form.get(name) ?? "").trim();
+  reviewValues = { name: field("name"), phone: field("phone"), rating: Number(field("rating")) || undefined, comment: field("comment") };
+  const productId = idFromSlug(slug);
+  if (form.get("action") === "review" && productId) {
+    const outcome = await api.submitReview(
+      {
+        productId,
+        name: reviewValues.name ?? "",
+        phone: reviewValues.phone ?? "",
+        rating: reviewValues.rating ?? 0,
+        comment: reviewValues.comment ?? "",
+      },
+      clientIp(Astro),
+    );
+    if (outcome.ok) return Astro.redirect(`/produit/${slug}?avis=merci#avis`, 303);
+    reviewErrors = outcome.fields ?? {};
+    reviewFormError = outcome.message;
+  }
+  Astro.response.status = 400;
+  Astro.response.headers.set("Cache-Control", "no-store");
+} else {
+  setPublicCache(Astro);
+}
+const reviewSubmitted = Astro.url.searchParams.get("avis") === "merci";
+
+const data = await loadOrUnavailable(Astro, () =>
+  Promise.all([api.getProduct(slug), api.listCategories(), api.listTags(), api.getReviews(slug), api.getOptionalProducts(slug)]),
+);
+
+if (data && !data[0]) {
+  return Astro.rewrite("/404");
+}
+// Ancienne URL (nom modifié dans Odoo) : rediriger vers l'adresse actuelle.
+if (data?.[0] && data[0].slug !== slug) {
+  return Astro.redirect(`/produit/${data[0].slug}`, 301);
+}
+
+// La note de la fiche est recalculée sur les avis à jour (relus chaque minute), pas sur le catalogue.
+const reviews = data?.[3] ?? [];
+const product = data?.[0] ? { ...data[0], rating: ratingSummary(reviews) } : null;
+const category = product ? data?.[1].find((c) => product.categoryIds.includes(c.id)) : undefined;
+const productTags = product ? (data?.[2] ?? []).filter((t) => product.tagIds.includes(t.id)) : [];
+const maxQuantity = product ? MAX_QUANTITY_PER_LINE : 0;
+
+// Même modèle vendu dans plusieurs états : une fiche Odoo par état (ex. « Neuf » et « venant »),
+// avec le même nom. On les relie pour que le client passe de l'une à l'autre.
+const modelKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const versions = product
+  ? ((await api.listProducts({ q: product.name, limit: 24 }).catch(() => null))?.items ?? [])
+      .filter((p) => modelKey(p.name) === modelKey(product.name))
+      .sort((a, b) => a.price - b.price)
+  : [];
+const versionLabel = (p: { tagIds: number[] }) =>
+  (data?.[2] ?? []).filter((t) => p.tagIds.includes(t.id)).map((t) => tagLabel(t.name)).join(", ") || "Autre version";
+const photos = product ? productPhotos(product) : [];
+const details = productDetails(product?.description ?? null, product?.details ?? null);
+const whatsapp = product
+  ? whatsappLink(`Bonjour, je souhaite commander : ${product.name} (${formatPrice(product.price)}).\n${Astro.url.href}`)
+  : null;
+---
+
+<Base
+  title={product ? `${product.name}${productTags.length ? ` (${productTags.map((t) => tagLabel(t.name)).join(", ")})` : ""} à ${formatPrice(product.price)}` : "Produit"}
+  description={product ? productMetaDescription(product, productTags) : undefined}
+  image={product?.hasImage ? absoluteUrl(imageUrl(product, 800)) : undefined}
+  ogType="product"
+  jsonLd={product ? [
+    productJsonLd(product, productTags, category?.name, reviews),
+    breadcrumbJsonLd([
+      { name: "Accueil", path: "/" },
+      ...(category ? [{ name: category.name, path: `/categorie/${category.slug}` }] : [{ name: "Catalogue", path: "/catalogue" }]),
+      { name: product.name, path: `/produit/${product.slug}` },
+    ]),
+  ] : []}
+>
+
+  {
+    product === null ? (
+      <Unavailable />
+    ) : (
+      <>
+        <nav aria-label="Fil d'Ariane" class="text-sm text-muted">
+          <a href="/catalogue" class="hover:text-brand">Catalogue</a>
+          {category && (
+            <>
+              {" / "}
+              <a href={`/categorie/${category.slug}`} class="hover:text-brand">
+                {category.name}
+              </a>
+            </>
+          )}
+        </nav>
+
+        <article class="mt-3 grid gap-5 md:grid-cols-2">
+          <div class="min-w-0">
+            {photos.length <= 1 ? (
+              <div class="rounded-xl border border-line bg-white overflow-hidden">
+                <ProductImage product={product} variant="detail" eager />
+              </div>
+            ) : (
+              <>
+                {/* Galerie sans JavaScript : défilement horizontal aimanté, au doigt sur mobile. */}
+                <ul
+                  class="flex snap-x snap-mandatory overflow-x-auto rounded-xl border border-line bg-white [scrollbar-width:none]"
+                  aria-label={`Photos de ${product.name}`}
+                  data-gallery
+                >
+                  {photos.map((photo, i) => (
+                    <li id={`photo-${i + 1}`} class="relative aspect-square w-full shrink-0 snap-center">
+                      <img
+                        src={photo.small}
+                        srcset={`${photo.small} 400w, ${photo.large} 800w`}
+                        sizes="(min-width: 768px) 480px, 100vw"
+                        alt={`${product.name} — photo ${i + 1}`}
+                        width="400"
+                        height="400"
+                        loading={i === 0 ? "eager" : "lazy"}
+                        fetchpriority={i === 0 ? "high" : "auto"}
+                        decoding="async"
+                        class="h-full w-full object-contain"
+                      />
+                      <span class="absolute bottom-2 right-2 rounded-full bg-ink/70 px-2 py-0.5 text-xs text-white">
+                        {i + 1} / {photos.length}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {/* Miniatures : liens vers chaque photo (le script fait défiler la galerie sans sauter dans la page). */}
+                <ul class="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label="Choisir une photo">
+                  {photos.map((photo, i) => (
+                    <li class="shrink-0">
+                      <a
+                        href={`#photo-${i + 1}`}
+                        data-thumb={i}
+                        aria-label={`Voir la photo ${i + 1}`}
+                        aria-current={i === 0 ? "true" : undefined}
+                        class="block size-16 overflow-hidden rounded-lg border-2 border-line bg-white aria-[current=true]:border-brand"
+                      >
+                        <img src={photo.small} alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          <div>
+            {productTags.length > 0 && (
+              <div class="mb-2 flex flex-wrap gap-1.5">
+                {productTags.map((t) => (
+                  <TagBadge tag={t} size="md" />
+                ))}
+              </div>
+            )}
+            {product.brand && (
+              <a
+                href={`/catalogue?brand=${encodeURIComponent(product.brand.toLowerCase().replace(/[^a-z0-9]+/g, "-"))}`}
+                class="text-sm font-semibold uppercase tracking-wide text-brand"
+              >
+                {product.brand}
+              </a>
+            )}
+            <h1 class="text-2xl font-bold leading-tight">{product.name}</h1>
+            {product.rating && (
+              <a href="#avis" class="mt-1 inline-flex items-center gap-1.5 text-sm text-muted hover:text-brand">
+                <Stars value={product.rating.average} size="md" />
+                {product.rating.average.toLocaleString("fr-FR")} · {product.rating.count} avis
+              </a>
+            )}
+            {product.reference && <p class="mt-1 text-sm text-muted">Réf. {product.reference}</p>}
+            <Price price={product.price} compareAtPrice={product.compareAtPrice} size="detail" />
+            <p class="text-xs text-muted">TTC</p>
+            <p class="mt-2 font-medium text-ok">● En stock</p>
+
+            {productTags
+              .filter((t) => t.description)
+              .map((t) => (
+                <div class="mt-4 rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+                  <p class="font-semibold text-brand-dark">{tagLabel(t.name)}</p>
+                  <p class="mt-0.5 leading-relaxed">{t.description}</p>
+                </div>
+              ))}
+
+            {versions.length > 1 && (
+              <div class="mt-4">
+                <p class="text-sm font-semibold">Ce modèle est disponible en :</p>
+                <ul class="mt-2 flex flex-wrap gap-2">
+                  {versions.map((v) => (
+                    <li>
+                      <a
+                        href={`/produit/${v.slug}`}
+                        aria-current={v.id === product.id ? "page" : undefined}
+                        class:list={[
+                          "flex flex-col rounded-xl border px-4 py-2 text-sm",
+                          v.id === product.id ? "border-brand bg-brand/5 ring-1 ring-brand" : "border-line bg-white hover:border-ink/30",
+                        ]}
+                      >
+                        <span class="font-semibold">{versionLabel(v)}</span>
+                        <span class="text-muted">{formatPrice(v.price)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <form method="post" action="/panier" class="mt-5" data-price={product.price}>
+              <input type="hidden" name="action" value="add" />
+              <input type="hidden" name="productId" value={product.id} />
+              {maxQuantity > 1 && (
+                <div class="mb-3 flex items-center gap-3">
+                  <label for="quantity" class="text-sm font-medium">Quantité</label>
+                  <select id="quantity" name="quantity" class="rounded-lg border border-line bg-white px-3 py-2 font-semibold" data-quantity>
+                    {Array.from({ length: maxQuantity }, (_, i) => i + 1).map((n) => (
+                      <option value={n}>{n}</option>
+                    ))}
+                  </select>
+                  <p class="ml-auto text-sm" data-total hidden>
+                    Total : <strong class="text-base text-brand" data-total-amount></strong>
+                  </p>
+                </div>
+              )}
+              <button type="submit" class="w-full rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white">
+                Ajouter au panier
+              </button>
+            </form>
+            {whatsapp && (
+              <a
+                href={whatsapp}
+                rel="noopener"
+                class="mt-2 flex items-center justify-center gap-2 rounded-xl border-2 border-[#25d366] px-5 py-2.5 text-base font-semibold text-[#128c4a]"
+              >
+                Commander sur WhatsApp
+              </a>
+            )}
+
+            <div class="mt-5">
+              <Promises />
+            </div>
+
+            {details.paragraphs.length > 0 && (
+              <section class="mt-6">
+                <h2 class="font-semibold">Description</h2>
+                {details.paragraphs.map((p) => (
+                  <p class="mt-1 text-sm leading-relaxed">{p}</p>
+                ))}
+              </section>
+            )}
+
+            {details.specs.length > 0 && (
+              <section class="mt-6">
+                <h2 class="font-semibold">Caractéristiques techniques</h2>
+                <dl class="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white text-sm">
+                  {details.specs.map(([label, value]) => (
+                    <div class="grid grid-cols-[minmax(7rem,40%)_1fr] gap-3 px-3 py-2 odd:bg-surface">
+                      <dt class="font-medium">{label}</dt>
+                      <dd class="text-muted">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+          </div>
+        </article>
+
+        <ProductSection
+          id="complements"
+          title="À ajouter à votre achat"
+          subtitle="Accessoires et produits souvent choisis avec celui-ci"
+          products={data?.[4] ?? []}
+          tags={data?.[2] ?? []}
+        />
+
+        <ReviewSection
+          product={product}
+          reviews={reviews}
+          errors={reviewErrors}
+          formError={reviewFormError}
+          values={reviewValues}
+          submitted={reviewSubmitted}
+        />
+      </>
+    )
+  }
+</Base>
+
+<script>
+  // Quantité : total recalculé en direct (« 2 × 160 000 = 320 000 FCFA »).
+  const addForm = document.querySelector<HTMLFormElement>("form[data-price]");
+  const quantity = addForm?.querySelector<HTMLSelectElement>("[data-quantity]");
+  if (addForm && quantity) {
+    const unit = Number(addForm.dataset.price);
+    const total = addForm.querySelector<HTMLElement>("[data-total]")!;
+    const amount = addForm.querySelector<HTMLElement>("[data-total-amount]")!;
+    const fcfa = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+    const update = () => {
+      const n = Number(quantity.value);
+      total.hidden = n < 2;
+      amount.textContent = `${fcfa.format(unit * n)}\u00a0FCFA`;
+    };
+    quantity.addEventListener("change", update);
+    update();
+  }
+
+  // Galerie : une miniature fait défiler la photo correspondante, et suit le défilement au doigt.
+  const gallery = document.querySelector<HTMLElement>("[data-gallery]");
+  const thumbs = [...document.querySelectorAll<HTMLAnchorElement>("[data-thumb]")];
+  if (gallery && thumbs.length) {
+    const select = (index: number) => thumbs.forEach((t, i) => t.setAttribute("aria-current", String(i === index)));
+    for (const thumb of thumbs) {
+      thumb.addEventListener("click", (event) => {
+        event.preventDefault();
+        const index = Number(thumb.dataset.thumb);
+        gallery.scrollTo({ left: index * gallery.clientWidth, behavior: "smooth" });
+        select(index);
+      });
+    }
+    let frame = 0;
+    gallery.addEventListener("scroll", () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => select(Math.round(gallery.scrollLeft / gallery.clientWidth)));
+    });
+  }
+</script>

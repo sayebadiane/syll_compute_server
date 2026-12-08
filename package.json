@@ -1,0 +1,10 @@
+{
+  "name": "syll-computer",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "check-odoo": "pnpm --filter @syll/api check-odoo"
+  }
+}

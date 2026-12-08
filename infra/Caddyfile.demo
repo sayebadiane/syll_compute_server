@@ -1,0 +1,27 @@
+# Le tunnel Cloudflare (réseau Docker privé) transmet X-Forwarded-Proto: https ; on le conserve
+# pour que le site sache qu'il est servi en HTTPS.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# Démonstration (lien temporaire) : même organisation que la production.
+# Public : pages du site + photos. /api reste interne (appelé uniquement par le site).
+:8080 {
+	encode zstd gzip
+
+	# Lien provisoire : ne doit pas apparaître dans Google.
+	header X-Robots-Tag "noindex, nofollow"
+	header -Server
+
+	handle /img/* {
+		reverse_proxy syll-api:3000
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy syll-web-demo:4321
+	}
+}

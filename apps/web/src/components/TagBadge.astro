@@ -1,0 +1,21 @@
+---
+import type { Tag } from "@syll/shared";
+import { safeColor, tagLabel } from "../lib/format";
+
+interface Props {
+  tag: Pick<Tag, "name" | "color">;
+  size?: "sm" | "md";
+}
+
+const { tag, size = "sm" } = Astro.props;
+---
+
+<span
+  class:list={[
+    "inline-flex items-center gap-1.5 rounded-full border border-line bg-white font-semibold text-ink",
+    size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm",
+  ]}
+>
+  <span class="size-2 rounded-full" style={`background-color: ${safeColor(tag.color) ?? "var(--color-brand)"}`} aria-hidden="true"></span>
+  {tagLabel(tag.name)}
+</span>

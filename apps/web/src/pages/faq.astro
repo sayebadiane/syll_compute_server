@@ -1,0 +1,101 @@
+---
+import { DELIVERY_ZONE_LABELS } from "@syll/shared";
+import InfoPage from "../components/InfoPage.astro";
+import { setPublicCache } from "../lib/page";
+import { formatPhone, POLICY } from "../lib/site";
+import { WHATSAPP_NUMBER } from "../lib/whatsapp";
+
+setPublicCache(Astro);
+
+/** Questions / réponses en texte simple : affichées sur la page et transmises à Google (FAQPage). */
+const FAQ: { section: string; items: [question: string, answer: string][] }[] = [
+  {
+    section: "Commande et paiement",
+    items: [
+      [
+        "Comment passer commande ?",
+        "Ajoutez les produits au panier, cliquez sur « Commander », puis indiquez votre nom, votre téléphone et votre adresse. Vous recevez un numéro de commande et nous vous appelons pour confirmer. Vous pouvez aussi commander directement sur WhatsApp depuis la fiche produit.",
+      ],
+      [
+        "Quels sont les moyens de paiement ?",
+        "Vous pouvez payer à la livraison, en espèces, ou par Wave ou Orange Money. Pour Wave et Orange Money, nous vous contactons d'abord pour confirmer la commande.",
+      ],
+      [
+        "Dois-je payer avant la livraison ?",
+        "Non. Avec le paiement à la livraison, vous payez seulement à la réception du produit.",
+      ],
+      [
+        "Les prix incluent-ils les taxes ?",
+        "Oui, tous les prix sont affichés en francs CFA, toutes taxes comprises.",
+      ],
+    ],
+  },
+  {
+    section: "Livraison",
+    items: [
+      ["Combien coûte la livraison ?", `La livraison est gratuite. ${DELIVERY_ZONE_LABELS.dakar.title} : ${DELIVERY_ZONE_LABELS.dakar.detail.toLowerCase()} ${DELIVERY_ZONE_LABELS.regions.title} : ${DELIVERY_ZONE_LABELS.regions.detail.toLowerCase()}`],
+      ["Quels sont les délais de livraison ?", "En général 24 h à Dakar et 48 à 72 h dans les autres régions, à partir de la confirmation de la commande."],
+      ["Livrez-vous dans toutes les régions du Sénégal ?", "Oui. Pour les régions, nous livrons gratuitement jusqu'à la gare routière des Baux Maraîchers ; le transport vers votre ville est à votre charge."],
+    ],
+  },
+  {
+    section: "Produits",
+    items: [
+      [
+        "Que veut dire « venant » ?",
+        "Un ordinateur « venant » est importé des États-Unis, propre comme neuf, contrôlé avant la vente et vendu sur facture avec 12 mois de garantie. C'est une façon fiable de s'équiper à meilleur prix.",
+      ],
+      ["Les produits affichés sont-ils disponibles ?", "Oui. Le site est relié à notre stock : seuls les produits disponibles sont affichés."],
+      ["Je ne trouve pas le produit que je cherche.", `Écrivez-nous sur WhatsApp au ${formatPhone(WHATSAPP_NUMBER)} : nos arrivages changent souvent et nous pouvons peut-être vous le trouver.`],
+    ],
+  },
+  {
+    section: "Garantie et retours",
+    items: [
+      ["Les appareils sont-ils garantis ?", `Oui, chaque appareil, neuf ou venant, est garanti ${POLICY.warrantyMonths} mois.`],
+      ["Que se passe-t-il si l'appareil a un problème ?", `Un problème dans les ${POLICY.exchangeDays} jours ? On l'échange. Ensuite, la garantie de ${POLICY.warrantyMonths} mois couvre la réparation ou le remplacement en cas de panne.`],
+      ["Comment faire jouer la garantie ?", "Contactez-nous sur WhatsApp ou par téléphone avec votre numéro de commande et une description du problème. Les détails sont sur la page Garantie et retours."],
+    ],
+  },
+];
+
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQ.flatMap((s) =>
+    s.items.map(([question, answer]) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  ),
+};
+---
+
+<InfoPage
+  title="Questions fréquentes"
+  description="Livraison, paiement à la livraison, Wave, Orange Money, garantie 12 mois, ordinateurs venant : toutes les réponses à vos questions sur Syll Électronique."
+  jsonLd={[faqJsonLd]}
+>
+  {
+    FAQ.map((s) => (
+      <section>
+        <h2>{s.section}</h2>
+        <div class="mt-2 divide-y divide-line rounded-xl border border-line">
+          {s.items.map(([question, answer]) => (
+            <details class="group px-4 py-3">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                {question}
+                <span class="text-brand transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+              </summary>
+              <p class="mt-2 text-muted">{answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    ))
+  }
+
+  <h2>Vous n'avez pas trouvé votre réponse ?</h2>
+  <p><a href="/contact">Contactez-nous</a> : nous répondons rapidement sur WhatsApp.</p>
+</InfoPage>

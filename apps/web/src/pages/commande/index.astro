@@ -1,0 +1,250 @@
+---
+import {
+  DELIVERY_ZONE_LABELS,
+  deliveryZone,
+  SENEGAL_REGIONS,
+  type SenegalRegion,
+  ORDER_CODE_PATTERN,
+  type OrderRequest,
+  PAYMENT_LABELS,
+  PAYMENT_METHODS,
+  type PaymentMethod,
+} from "@syll/shared";
+import Unavailable from "../../components/Unavailable.astro";
+import Base from "../../layouts/Base.astro";
+import { api } from "../../lib/api";
+import { newOrderCode } from "../../lib/cart";
+import { formatPrice } from "../../lib/format";
+import { loadOrUnavailable } from "../../lib/page";
+import { clientIp, readCart, writeCart, writeLastOrder } from "../../lib/session";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+
+const items = readCart(Astro);
+if (items.length === 0) return Astro.redirect("/panier", 303);
+
+/** Valeurs du formulaire, conservées en cas d'erreur pour ne rien faire ressaisir. */
+const values = {
+  code: newOrderCode(),
+  name: "",
+  phone: "",
+  region: "Dakar" as SenegalRegion,
+  address: "",
+  city: "",
+  paymentMethod: "cash" as PaymentMethod,
+  note: "",
+};
+let fields: Record<string, string> = {};
+let formError = "";
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const field = (name: string) => String(form.get(name) ?? "").trim();
+  const postedCode = field("code");
+  // Le même code est renvoyé en cas de nouvel essai : l'API ne crée pas de doublon.
+  values.code = ORDER_CODE_PATTERN.test(postedCode) ? postedCode : values.code;
+  values.name = field("name");
+  values.phone = field("phone");
+  values.region = SENEGAL_REGIONS.includes(field("region") as SenegalRegion) ? (field("region") as SenegalRegion) : "Dakar";
+  values.address = field("address");
+  values.city = field("city");
+  values.paymentMethod = PAYMENT_METHODS.includes(field("paymentMethod") as PaymentMethod)
+    ? (field("paymentMethod") as PaymentMethod)
+    : "cash";
+  values.note = field("note");
+
+  const order: OrderRequest = {
+    code: values.code,
+    customer: { name: values.name, phone: values.phone },
+    delivery: { region: values.region, city: values.city, address: values.address },
+    paymentMethod: values.paymentMethod,
+    note: values.note || undefined,
+    items,
+  };
+  const outcome = await api.placeOrder(order, clientIp(Astro));
+
+  if (outcome.ok) {
+    writeLastOrder(Astro, {
+      ...outcome.result,
+      name: values.name,
+      zone: deliveryZone(values.region),
+      place: `${values.city} (${values.region})`,
+      paymentMethod: values.paymentMethod,
+    });
+    writeCart(Astro, []);
+    return Astro.redirect("/commande/confirmation", 303);
+  }
+  if (outcome.kind === "cart_changed") return Astro.redirect("/panier?modifie=1", 303);
+  if (outcome.kind === "invalid") {
+    fields = outcome.fields;
+    formError = "Merci de corriger les champs signalés.";
+  } else {
+    formError = outcome.message;
+  }
+  Astro.response.status = outcome.kind === "invalid" ? 400 : outcome.kind === "rate_limited" ? 429 : 503;
+}
+
+const quote = await loadOrUnavailable(Astro, () => api.quoteCart(items));
+if (quote && !quote.valid) return Astro.redirect("/panier?modifie=1", 303);
+
+const errorFor = (key: string) => fields[key];
+const inputClass = (key: string) =>
+  `mt-1 w-full rounded-lg border px-3 py-2.5 text-base ${errorFor(key) ? "border-warn bg-warn/5" : "border-line bg-white"}`;
+---
+
+<Base title="Commande" noindex>
+  <h1 class="text-xl font-bold">Finaliser la commande</h1>
+
+  {
+    quote === null ? (
+      <div class="mt-4">
+        <Unavailable />
+      </div>
+    ) : (
+      <div class="mt-4 grid gap-5 md:grid-cols-[1fr_20rem] md:items-start">
+        <form method="post" class="space-y-5" novalidate>
+          <input type="hidden" name="code" value={values.code} />
+
+          {formError && (
+            <p role="alert" class="rounded-lg bg-warn/10 px-3 py-2 text-sm font-medium text-warn">
+              {formError}
+            </p>
+          )}
+
+          <fieldset class="rounded-xl border border-line bg-white p-4 space-y-3">
+            <legend class="px-1 font-semibold">Vos coordonnées</legend>
+            <label class="block text-sm">
+              Nom complet
+              <input name="name" value={values.name} required minlength="2" maxlength="80" autocomplete="name" class={inputClass("customer.name")} />
+              {errorFor("customer.name") && <span class="text-warn">{errorFor("customer.name")}</span>}
+            </label>
+            <label class="block text-sm">
+              Téléphone (WhatsApp de préférence)
+              <input
+                name="phone"
+                value={values.phone}
+                type="tel"
+                inputmode="tel"
+                required
+                placeholder="77 123 45 67"
+                autocomplete="tel"
+                class={inputClass("customer.phone")}
+              />
+              {errorFor("customer.phone") && <span class="text-warn">{errorFor("customer.phone")}</span>}
+            </label>
+          </fieldset>
+
+          <fieldset class="rounded-xl border border-line bg-white p-4 space-y-3">
+            <legend class="px-1 font-semibold">Livraison</legend>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block text-sm">
+                Région
+                <select name="region" required autocomplete="address-level1" class={inputClass("delivery.region")} data-region>
+                  {SENEGAL_REGIONS.map((region) => (
+                    <option value={region} selected={values.region === region}>{region}</option>
+                  ))}
+                </select>
+                {errorFor("delivery.region") && <span class="text-warn">{errorFor("delivery.region")}</span>}
+              </label>
+              <label class="block text-sm">
+                Ville ou commune
+                <input
+                  name="city"
+                  value={values.city}
+                  required
+                  minlength="2"
+                  maxlength="80"
+                  placeholder="Ex. : Dakar, Pikine, Mbour, Touba…"
+                  autocomplete="address-level2"
+                  class={inputClass("delivery.city")}
+                />
+                {errorFor("delivery.city") && <span class="text-warn">{errorFor("delivery.city")}</span>}
+              </label>
+            </div>
+            <label class="block text-sm">
+              Adresse, quartier ou point de repère
+              <input
+                name="address"
+                value={values.address}
+                required
+                maxlength="200"
+                placeholder="Ex. : Sicap Liberté 6, villa 12, près de la pharmacie"
+                autocomplete="street-address"
+                class={inputClass("delivery.address")}
+              />
+              {errorFor("delivery.address") && <span class="text-warn">{errorFor("delivery.address")}</span>}
+            </label>
+            {/* Conditions de livraison selon la région (le script affiche la bonne ; sans JavaScript, les deux). */}
+            {(["dakar", "regions"] as const).map((zone) => (
+              <p
+                class="rounded-lg bg-ok/10 px-3 py-2 text-sm text-ok"
+                data-zone={zone}
+                hidden={deliveryZone(values.region) !== zone ? true : undefined}
+              >
+                <strong>{zone === "dakar" ? "Région de Dakar :" : "Autres régions :"}</strong>{" "}
+                {DELIVERY_ZONE_LABELS[zone].detail}
+              </p>
+            ))}
+          </fieldset>
+
+          <fieldset class="rounded-xl border border-line bg-white p-4 space-y-2">
+            <legend class="px-1 font-semibold">Paiement</legend>
+            {PAYMENT_METHODS.map((method) => (
+              <label class="flex items-center gap-3 rounded-lg border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand/5">
+                <input type="radio" name="paymentMethod" value={method} checked={values.paymentMethod === method} class="accent-brand" />
+                <span class="font-medium">{PAYMENT_LABELS[method]}</span>
+              </label>
+            ))}
+            <p class="text-sm text-muted">
+              Pour Wave et Orange Money, nous vous contactons pour confirmer la commande avant le paiement.
+            </p>
+          </fieldset>
+
+          <label class="block text-sm">
+            Remarque <span class="text-muted">(facultatif)</span>
+            <textarea name="note" rows="2" maxlength="500" class={inputClass("note")}>{values.note}</textarea>
+          </label>
+
+          <p class="text-xs text-muted">
+            En confirmant, vous acceptez nos <a href="/conditions-de-vente" class="underline" target="_blank">conditions de vente</a>
+            et notre <a href="/garantie-et-retours" class="underline" target="_blank">politique de garantie et de retour</a>.
+          </p>
+          <button type="submit" class="w-full rounded-xl bg-brand px-5 py-3.5 text-base font-semibold text-white">
+            Confirmer la commande — {formatPrice(quote.total)}
+          </button>
+        </form>
+
+        <aside class="rounded-xl border border-line bg-white p-4 md:sticky md:top-24">
+          <h2 class="font-semibold">Récapitulatif</h2>
+          <ul class="mt-2 divide-y divide-line text-sm">
+            {quote.lines.map((l) => (
+              <li class="flex justify-between gap-3 py-2">
+                <span>
+                  {l.quantity} × {l.name}
+                </span>
+                <span class="whitespace-nowrap font-medium">{formatPrice(l.lineTotal)}</span>
+              </li>
+            ))}
+          </ul>
+          <p class="mt-2 flex justify-between border-t border-line pt-2">
+            <span>Livraison</span>
+            <span class="font-medium text-ok">Gratuite</span>
+          </p>
+          <p class="mt-1 flex justify-between text-lg font-bold">
+            <span>Total</span>
+            <span class="text-brand">{formatPrice(quote.total)}</span>
+          </p>
+          <a href="/panier" class="mt-3 block text-sm font-medium text-brand">Modifier le panier</a>
+        </aside>
+      </div>
+    )
+  }
+</Base>
+
+<script>
+  // Affiche les conditions de livraison correspondant à la région choisie.
+  const region = document.querySelector<HTMLSelectElement>("[data-region]");
+  const notes = document.querySelectorAll<HTMLElement>("[data-zone]");
+  const update = () => notes.forEach((n) => (n.hidden = n.dataset.zone !== (region?.value === "Dakar" ? "dakar" : "regions")));
+  region?.addEventListener("change", update);
+</script>

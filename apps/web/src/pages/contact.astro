@@ -1,0 +1,87 @@
+---
+import InfoPage from "../components/InfoPage.astro";
+import { setPublicCache } from "../lib/page";
+import { formatPhone, SITE } from "../lib/site";
+import { WHATSAPP_NUMBER, whatsappLink } from "../lib/whatsapp";
+
+// Le formulaire n'envoie rien à un serveur de messagerie : il ouvre WhatsApp avec le message prêt
+// à envoyer. Pas d'adresse e-mail à configurer, et la boutique répond là où elle est déjà.
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  const message = String(form.get("message") ?? "").trim().slice(0, 1000);
+  const link = message ? whatsappLink(`Bonjour, je suis ${name || "un client du site"}.\n${message}`) : null;
+  if (link) return Astro.redirect(link, 303);
+  return Astro.redirect("/contact?vide=1", 303);
+}
+
+setPublicCache(Astro);
+const whatsapp = whatsappLink("Bonjour Syll Électronique, j'ai une question.");
+const empty = Astro.url.searchParams.has("vide");
+---
+
+<InfoPage
+  title="Contact"
+  description="Contactez Syll Électronique à Dakar par WhatsApp, téléphone ou e-mail. Réponse rapide pour vos questions sur nos ordinateurs, téléphones et accessoires."
+>
+  <p>Le moyen le plus rapide de nous joindre est <strong>WhatsApp</strong>. Nous répondons aussi par téléphone et par e-mail.</p>
+
+  {
+    whatsapp && (
+      <a
+        href={whatsapp}
+        rel="noopener"
+        class="button mt-4 flex items-center justify-center rounded-xl bg-[#25d366] px-5 py-3 font-semibold text-white no-underline"
+      >
+        Écrire sur WhatsApp — {formatPhone(WHATSAPP_NUMBER)}
+      </a>
+    )
+  }
+
+  <h2>Nos coordonnées</h2>
+  <ul>
+    {whatsapp && <li>WhatsApp : <a href={whatsapp} rel="noopener">{formatPhone(WHATSAPP_NUMBER)}</a></li>}
+    {
+      SITE.phones.map((phone) => (
+        <li>
+          Téléphone : <a href={`tel:+${phone}`}>{formatPhone(phone)}</a>
+        </li>
+      ))
+    }
+    {
+      SITE.emails.map((email) => (
+        <li>
+          E-mail : <a href={`mailto:${email}`}>{email}</a>
+        </li>
+      ))
+    }
+    <li>Adresse : Dakar, Sénégal</li>
+  </ul>
+
+  <h2>Envoyer un message</h2>
+  <p class="text-sm text-muted">Votre message s'ouvrira dans WhatsApp, prêt à être envoyé.</p>
+  {empty && <p class="mt-2 rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">Écrivez votre message avant d'envoyer.</p>}
+  <form method="post" class="mt-3 space-y-3">
+    <label class="block text-sm">
+      Votre nom
+      <input name="name" maxlength="80" autocomplete="name" class="mt-1 w-full rounded-lg border border-line px-3 py-2.5 text-base" />
+    </label>
+    <label class="block text-sm">
+      Votre message
+      <textarea
+        name="message"
+        required
+        rows="4"
+        maxlength="1000"
+        placeholder="Ex. : Avez-vous un HP EliteBook avec 16 Go de RAM ?"
+        class="mt-1 w-full rounded-lg border border-line px-3 py-2.5 text-base"></textarea>
+    </label>
+    <button type="submit" class="w-full rounded-xl bg-brand px-5 py-3 font-semibold text-white">Envoyer via WhatsApp</button>
+  </form>
+
+  <h2>Avant de nous écrire</h2>
+  <p>
+    La réponse à votre question se trouve peut-être dans notre <a href="/faq">FAQ</a> : délais de livraison, paiement,
+    garantie, échange…
+  </p>
+</InfoPage>

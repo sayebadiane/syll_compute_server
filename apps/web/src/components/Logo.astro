@@ -1,0 +1,31 @@
+---
+import { SITE } from "../lib/site";
+
+interface Props {
+  /** « light » : sur fond sombre (en-tête, pied de page) ; « dark » : sur fond clair. */
+  tone?: "light" | "dark";
+}
+
+const { tone = "light" } = Astro.props;
+const [first, ...rest] = SITE.name.split(" ");
+---
+
+<!-- Logo vectoriel : net sur tous les écrans et sans image à télécharger. -->
+<span class="inline-flex items-center gap-2">
+  <svg viewBox="0 0 32 32" class="size-9 shrink-0" aria-hidden="true">
+    <defs>
+      <linearGradient id="logo-gradient" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#2563eb" />
+        <stop offset="1" stop-color="#1d4ed8" />
+      </linearGradient>
+    </defs>
+    <rect width="32" height="32" rx="8" fill="url(#logo-gradient)" />
+    <path d="M17.5 4.5 8 18h7l-1.5 9.5L23 14h-7z" fill="#ffffff" />
+  </svg>
+  <span class="flex flex-col leading-none">
+    <span class:list={["text-xl font-extrabold tracking-tight", tone === "light" ? "text-white" : "text-ink"]}>{first}</span>
+    <span class:list={["text-[11px] font-semibold uppercase tracking-[0.18em]", tone === "light" ? "text-white/60" : "text-muted"]}>
+      {rest.join(" ")}
+    </span>
+  </span>
+</span>

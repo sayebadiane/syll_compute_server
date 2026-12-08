@@ -1,0 +1,28 @@
+---
+import CatalogView from "../../components/CatalogView.astro";
+import Unavailable from "../../components/Unavailable.astro";
+import Base from "../../layouts/Base.astro";
+import { api } from "../../lib/api";
+import { loadOrUnavailable } from "../../lib/page";
+import { idFromSlug } from "../../lib/slug";
+
+const slug = Astro.params.slug ?? "";
+const categories = await loadOrUnavailable(Astro, () => api.listCategories());
+const category = categories?.find((c) => c.id === idFromSlug(slug));
+
+if (categories && !category) return Astro.rewrite("/404");
+// Nom de catégorie modifié dans Odoo : rediriger vers l'adresse actuelle.
+if (category && category.slug !== slug) {
+  return Astro.redirect(`/categorie/${category.slug}${Astro.url.search}`, 301);
+}
+---
+
+{
+  category ? (
+    <CatalogView category={category} />
+  ) : (
+    <Base title="Catalogue" noindex>
+      <Unavailable />
+    </Base>
+  )
+}

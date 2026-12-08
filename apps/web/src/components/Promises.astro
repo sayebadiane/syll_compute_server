@@ -1,0 +1,51 @@
+---
+import { PROMISES } from "../lib/site";
+
+interface Props {
+  /** « cards » : deux cartes côte à côte (accueil) ; « compact » : liste serrée (fiche produit, panier). */
+  variant?: "cards" | "compact";
+  /** Lien « En savoir plus » vers la page garantie. */
+  showLinks?: boolean;
+}
+
+const { variant = "compact", showLinks = true } = Astro.props;
+const items = [
+  { ...PROMISES.delivery, icon: "truck" },
+  { ...PROMISES.warranty, icon: "shield" },
+] as const;
+---
+
+<ul class:list={["list-none pl-0", variant === "cards" ? "grid gap-3 sm:grid-cols-2" : "space-y-3"]}>
+  {
+    items.map((item) => (
+      <li
+        class:list={[
+          "flex gap-3",
+          variant === "cards" ? "rounded-xl border border-line bg-white p-4" : "rounded-xl bg-surface p-3",
+        ]}
+      >
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand" aria-hidden="true">
+          {item.icon === "truck" ? (
+            <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h11v10H3zM14 9h4l3 3v4h-7" />
+              <circle cx="7" cy="17.5" r="1.5" />
+              <circle cx="17" cy="17.5" r="1.5" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" />
+              <path d="M8.5 12l2.5 2.5 4.5-5" />
+            </svg>
+          )}
+        </span>
+        <div>
+          <p class="mt-0 font-semibold">{item.title}</p>
+          <p class="mt-0.5 text-sm leading-relaxed text-muted">{item.text}</p>
+          {item.icon === "shield" && showLinks && (
+            <a href="/garantie-et-retours" class="mt-1 inline-block text-sm font-medium text-brand">En savoir plus →</a>
+          )}
+        </div>
+      </li>
+    ))
+  }
+</ul>

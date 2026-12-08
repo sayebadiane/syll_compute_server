@@ -1,0 +1,50 @@
+---
+import InfoPage from "../components/InfoPage.astro";
+import Promises from "../components/Promises.astro";
+import { setPublicCache } from "../lib/page";
+import { SITE } from "../lib/site";
+
+setPublicCache(Astro);
+---
+
+<InfoPage
+  title="À propos"
+  description="Syll Électronique, boutique d’électronique et d’informatique à Dakar : ordinateurs portables neufs et venant, téléphones, audio, TV et accessoires, garantis 12 mois et livrés partout au Sénégal."
+>
+  <p>
+    <strong>{SITE.name}</strong> est une boutique de matériel informatique et électronique basée à <strong>Dakar</strong>.
+    Nous vendons des ordinateurs portables, des téléphones, du matériel audio, des télévisions et des accessoires, et
+    nous livrons partout au Sénégal.
+  </p>
+
+  <h2>Neuf ou venant : vous choisissez en toute transparence</h2>
+  <p>Chaque produit du site indique clairement son état :</p>
+  <ul>
+    <li><strong>Neuf</strong> : appareil neuf, jamais utilisé.</li>
+    <li>
+      <strong>Venant</strong> : ordinateur importé des États-Unis, propre comme neuf, contrôlé avant la vente et vendu
+      sur facture avec 12 mois de garantie. Une solution fiable pour s'équiper à meilleur prix.
+    </li>
+  </ul>
+  <p>
+    Les caractéristiques de chaque appareil (processeur, mémoire, stockage, écran…) sont détaillées sur sa fiche, avec
+    des photos du produit.
+  </p>
+
+  <h2>Nos engagements</h2>
+  <div class="not-prose mt-3">
+    <Promises showLinks={false} />
+  </div>
+  <ul>
+    <li><strong>Prix clairs</strong> : affichés en francs CFA, toutes taxes comprises.</li>
+    <li><strong>Stock réel</strong> : le site est relié à notre gestion de stock ; un produit affiché « en stock » est disponible.</li>
+    <li><strong>Paiement simple</strong> : à la livraison, par Wave ou par Orange Money.</li>
+  </ul>
+
+  <h2>Une question ?</h2>
+  <p>
+    Notre équipe vous répond sur WhatsApp, par téléphone ou par e-mail. Toutes nos coordonnées sont sur la
+    <a href="/contact">page Contact</a>, et les réponses aux questions les plus courantes dans la
+    <a href="/faq">FAQ</a>.
+  </p>
+</InfoPage>

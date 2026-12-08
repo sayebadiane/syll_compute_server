@@ -1,0 +1,50 @@
+---
+import Base from "../layouts/Base.astro";
+import { INFO_PAGES } from "../lib/info-pages";
+import { breadcrumbJsonLd } from "../lib/seo";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Données structurées supplémentaires (ex. FAQ). */
+  jsonLd?: object[];
+  /** Date de mise à jour affichée en bas (textes légaux). */
+  updatedAt?: string;
+}
+
+const { title, description, jsonLd = [], updatedAt } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, "");
+---
+
+<Base
+  title={title}
+  description={description}
+  jsonLd={[...jsonLd, breadcrumbJsonLd([{ name: "Accueil", path: "/" }, { name: title, path }])]}
+>
+  <nav aria-label="Pages d'information" class="-mx-4 mb-4 overflow-x-auto px-4">
+    <ul class="flex gap-2 text-sm">
+      {
+        INFO_PAGES.map((page) => (
+          <li class="shrink-0">
+            <a
+              href={page.path}
+              aria-current={page.path === path ? "page" : undefined}
+              class:list={[
+                "block whitespace-nowrap rounded-full border px-3 py-1 font-medium",
+                page.path === path ? "border-brand bg-brand text-white" : "border-line bg-white",
+              ]}
+            >
+              {page.title}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+
+  <article class="info-text mx-auto max-w-3xl rounded-xl border border-line bg-white p-5 sm:p-8">
+    <h1>{title}</h1>
+    <slot />
+    {updatedAt && <p class="mt-8 text-xs text-muted">Dernière mise à jour : {updatedAt}.</p>}
+  </article>
+</Base>

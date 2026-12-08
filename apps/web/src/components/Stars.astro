@@ -1,0 +1,18 @@
+---
+interface Props {
+  /** Note sur 5, décimales acceptées (4,3). */
+  value: number;
+  size?: "sm" | "md" | "lg";
+}
+
+const { value, size = "sm" } = Astro.props;
+const percent = Math.max(0, Math.min(100, (value / 5) * 100));
+const label = `Note : ${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} sur 5`;
+const sizeClass = { sm: "text-sm", md: "text-base", lg: "text-2xl" }[size];
+---
+
+<!-- Deux rangées d'étoiles superposées : la rangée dorée est coupée au pourcentage de la note. -->
+<span class:list={["relative inline-block leading-none tracking-tight", sizeClass]} role="img" aria-label={label} title={label}>
+  <span class="text-line" aria-hidden="true">★★★★★</span>
+  <span class="absolute inset-0 overflow-hidden whitespace-nowrap text-accent" style={`width: ${percent}%`} aria-hidden="true">★★★★★</span>
+</span>

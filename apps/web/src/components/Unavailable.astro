@@ -1,0 +1,11 @@
+---
+/** Message affiché quand le backend (ou Odoo derrière lui) ne répond pas. */
+---
+
+<div class="rounded-xl border border-line bg-white p-6 text-center">
+  <p class="font-semibold">Le catalogue est momentanément indisponible.</p>
+  <p class="mt-1 text-sm text-muted">Merci de réessayer dans un instant.</p>
+  <a href={Astro.url.pathname + Astro.url.search} class="mt-4 inline-block rounded-lg bg-brand px-4 py-2 text-white font-medium">
+    Réessayer
+  </a>
+</div>

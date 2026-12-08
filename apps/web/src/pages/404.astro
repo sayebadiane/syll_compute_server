@@ -1,0 +1,13 @@
+---
+import Base from "../layouts/Base.astro";
+
+Astro.response.status = 404;
+---
+
+<Base title="Page introuvable" noindex>
+  <div class="rounded-xl border border-line bg-white p-8 text-center">
+    <h1 class="text-xl font-bold">Page introuvable</h1>
+    <p class="mt-2 text-muted">Ce produit n'existe pas ou n'est plus en stock.</p>
+    <a href="/catalogue" class="mt-5 inline-block rounded-lg bg-brand px-5 py-2.5 font-semibold text-white">Voir le catalogue</a>
+  </div>
+</Base>

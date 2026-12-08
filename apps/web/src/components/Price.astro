@@ -1,0 +1,33 @@
+---
+import { discountPercent, formatPrice } from "../lib/format";
+
+interface Props {
+  price: number;
+  compareAtPrice: number | null;
+  size?: "card" | "detail";
+}
+
+const { price, compareAtPrice, size = "card" } = Astro.props;
+const discount = discountPercent(price, compareAtPrice);
+---
+
+<div class:list={["flex flex-wrap items-baseline gap-x-2", size === "detail" && "mt-3"]}>
+  <span class:list={["font-bold", discount ? "text-promo" : "text-brand", size === "detail" ? "text-3xl" : "text-base"]}>
+    {formatPrice(price)}
+  </span>
+  {
+    compareAtPrice && discount && (
+      <s class:list={["text-muted", size === "detail" ? "text-lg" : "text-xs"]}>
+        <span class="sr-only">au lieu de </span>
+        {formatPrice(compareAtPrice)}
+      </s>
+    )
+  }
+</div>
+{
+  size === "detail" && compareAtPrice && discount && (
+    <p class="mt-1 text-sm font-semibold text-promo">
+      Promotion : -{discount} %, vous économisez {formatPrice(compareAtPrice - price)}
+    </p>
+  )
+}

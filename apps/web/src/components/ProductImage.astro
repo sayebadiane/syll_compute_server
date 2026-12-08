@@ -1,0 +1,39 @@
+---
+import type { Product } from "@syll/shared";
+import { imageUrl } from "../lib/format";
+
+interface Props {
+  product: Pick<Product, "id" | "name" | "hasImage" | "updatedAt">;
+  /** "card" : grilles (200/400 px) ; "detail" : fiche produit (400/800 px). */
+  variant: "card" | "detail";
+  eager?: boolean;
+}
+
+const { product, variant, eager = false } = Astro.props;
+const [small, large] = variant === "card" ? ([200, 400] as const) : ([400, 800] as const);
+const sizes = variant === "card" ? "(min-width: 1024px) 220px, (min-width: 640px) 30vw, 46vw" : "(min-width: 768px) 480px, 100vw";
+---
+
+<div class="aspect-square bg-white flex items-center justify-center overflow-hidden">
+  {
+    product.hasImage ? (
+      <img
+        src={imageUrl(product, small)}
+        srcset={`${imageUrl(product, small)} ${small}w, ${imageUrl(product, large)} ${large}w`}
+        sizes={sizes}
+        alt={product.name}
+        width={small}
+        height={small}
+        loading={eager ? "eager" : "lazy"}
+        fetchpriority={eager ? "high" : "auto"}
+        decoding="async"
+        class="h-full w-full object-contain"
+      />
+    ) : (
+      <svg viewBox="0 0 24 24" class="w-1/3 text-line" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="12" rx="1.5" />
+        <path d="M8 20h8M12 16v4" />
+      </svg>
+    )
+  }
+</div>

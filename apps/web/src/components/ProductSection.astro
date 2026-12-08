@@ -1,0 +1,46 @@
+---
+import type { Product, Tag } from "@syll/shared";
+import ProductCard from "./ProductCard.astro";
+
+interface Props {
+  id: string;
+  title: string;
+  subtitle?: string;
+  /** Lien « Tout voir » (facultatif). */
+  href?: string;
+  products: Product[];
+  tags: Tag[];
+  /** Première section visible : images chargées tout de suite. */
+  eager?: boolean;
+}
+
+const { id, title, subtitle, href, products, tags, eager = false } = Astro.props;
+---
+
+{
+  products.length > 0 && (
+    <section class="mt-10" aria-labelledby={id}>
+      <div class="flex items-end justify-between gap-3">
+        <div>
+          <h2 id={id} class="text-xl font-extrabold">
+            {title}
+          </h2>
+          {subtitle && <p class="text-sm text-muted">{subtitle}</p>}
+        </div>
+        {href && (
+        <a href={href} class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold text-brand hover:bg-brand/5">
+          Tout voir →
+        </a>
+        )}
+      </div>
+      {/* Mobile : défilement horizontal ; écran large : grille. */}
+      <div class="-mx-4 mt-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+        {products.map((p, i) => (
+          <div class="w-[46%] shrink-0 snap-start sm:w-auto">
+            <ProductCard product={p} tags={tags} eager={eager && i < 2} />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}

@@ -1,0 +1,364 @@
+---
+import { type Category, PRODUCT_SORTS } from "@syll/shared";
+import Base from "../layouts/Base.astro";
+import { api, type ProductFilters } from "../lib/api";
+import { formatPrice, parsePositiveInt, parseSort, PRICE_RANGES, SORT_LABELS, tagLabel } from "../lib/format";
+import { loadOrUnavailable, setPublicCache } from "../lib/page";
+import { breadcrumbJsonLd } from "../lib/seo";
+import { whatsappLink } from "../lib/whatsapp";
+import ProductCard from "./ProductCard.astro";
+import Unavailable from "./Unavailable.astro";
+
+interface Props {
+  /** Page de catégorie (/categorie/…) ; absent pour /catalogue. */
+  category?: Category;
+}
+
+const { category } = Astro.props;
+const basePath = category ? `/categorie/${category.slug}` : "/catalogue";
+const params = Astro.url.searchParams;
+const filters: ProductFilters = {
+  q: params.get("q")?.trim().slice(0, 100) || undefined,
+  category: category?.id,
+  tag: parsePositiveInt(params.get("tag")),
+  promo: params.get("promo") === "1" || undefined,
+  brand: /^[a-z0-9-]{1,40}$/.test(params.get("brand") ?? "") ? params.get("brand")! : undefined,
+  minPrice: parsePositiveInt(params.get("minPrice")),
+  maxPrice: parsePositiveInt(params.get("maxPrice")),
+  sort: parseSort(params.get("sort")),
+  page: parsePositiveInt(params.get("page")) ?? 1,
+  limit: 24,
+};
+
+setPublicCache(Astro);
+const data = await loadOrUnavailable(Astro, () =>
+  Promise.all([
+    api.listCategories(),
+    api.listProducts(filters),
+    api.listTags(),
+    api.listProducts({ category: category?.id, promo: true, limit: 1 }),
+    api.listBrands(category?.id),
+  ]),
+);
+const [categories, result, tags, promoProbe, brands] = data ?? [[], null, [], null, []];
+const currentBrand = brands.find((b) => b.slug === filters.brand);
+const hasPromos = (promoProbe?.total ?? 0) > 0 || filters.promo;
+const currentTag = tags.find((t) => t.id === filters.tag);
+
+/** URL de la page avec les filtres actuels, en remplaçant certains paramètres. */
+function withParams(changes: Record<string, string | number | undefined>, path = basePath): string {
+  const next = new URLSearchParams(params);
+  next.delete("category");
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) next.delete(key);
+    else next.set(key, String(value));
+  }
+  const qs = next.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+// Référencement : seules les pages « propres » (catégorie, état, numéro de page) sont proposées à
+// Google ; recherches, tris et filtres de prix sont exclus pour éviter le contenu en double.
+const noindex = Boolean(filters.q || filters.minPrice || filters.maxPrice || filters.sort !== "name");
+const canonicalParams = new URLSearchParams();
+if (filters.tag) canonicalParams.set("tag", String(filters.tag));
+if (filters.promo) canonicalParams.set("promo", "1");
+if (filters.brand) canonicalParams.set("brand", filters.brand);
+if ((filters.page ?? 1) > 1) canonicalParams.set("page", String(filters.page));
+const canonical = canonicalParams.size ? `${basePath}?${canonicalParams}` : basePath;
+
+const heading = filters.q
+  ? `Recherche « ${filters.q} »`
+  : [
+      filters.promo ? "Promotions" : (category?.name ?? "Tous nos produits"),
+      filters.promo && category?.name,
+      currentBrand?.name,
+      currentTag && tagLabel(currentTag.name),
+    ]
+      .filter(Boolean)
+      .join(" — ");
+const seoTitle = filters.q ? heading : `${heading} à Dakar : prix et stock`;
+const subject = `${(category?.name ?? "matériel informatique et électronique").toLowerCase()}${currentBrand ? ` ${currentBrand.name}` : ""}`;
+const description = `${result?.total ?? ""} ${subject}${currentTag ? ` ${tagLabel(currentTag.name).toLowerCase()}` : ""} en stock chez Syll Électronique à Dakar. Prix en FCFA, livraison gratuite à Dakar, paiement à la livraison, Wave ou Orange Money.`.trim();
+const priceRange = PRICE_RANGES.find((r) => r.min === filters.minPrice && r.max === filters.maxPrice);
+const clearPrice = { minPrice: undefined, maxPrice: undefined, page: undefined };
+/** Filtres actifs, affichés en étiquettes à retirer d'un clic. */
+const chips = [
+  filters.q && { label: `« ${filters.q} »`, href: withParams({ q: undefined, page: undefined }) },
+  filters.promo && { label: "En promotion", href: withParams({ promo: undefined, page: undefined }) },
+  currentTag && { label: tagLabel(currentTag.name), href: withParams({ tag: undefined, page: undefined }) },
+  currentBrand && { label: currentBrand.name, href: withParams({ brand: undefined, page: undefined }) },
+  (filters.minPrice || filters.maxPrice) && {
+    label: priceRange
+      ? `${priceRange.label} FCFA`
+      : [filters.minPrice && `dès ${formatPrice(filters.minPrice)}`, filters.maxPrice && `jusqu'à ${formatPrice(filters.maxPrice)}`].filter(Boolean).join(" "),
+    href: withParams(clearPrice),
+  },
+].filter((chip): chip is { label: string; href: string } => Boolean(chip));
+const activeCount = chips.length - (filters.q ? 1 : 0) + (category ? 1 : 0);
+
+const optionClass = (active: boolean) =>
+  `flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 ${active ? "bg-surface font-semibold text-ink" : "text-ink/80 hover:bg-surface"}`;
+const radioClass = (active: boolean) =>
+  `size-4 shrink-0 rounded-full border ${active ? "border-[5px] border-brand" : "border-line bg-white"}`;
+const checkClass = (active: boolean) =>
+  `flex size-4 shrink-0 items-center justify-center rounded border ${active ? "border-brand bg-brand" : "border-line bg-white"}`;
+const askWhatsapp = filters.q
+  ? whatsappLink(`Bonjour, je cherche « ${filters.q} ». L'avez-vous en stock ?`)
+  : whatsappLink("Bonjour, je cherche un produit que je ne trouve pas sur le site.");
+const jsonLd = category
+  ? [breadcrumbJsonLd([{ name: "Accueil", path: "/" }, { name: "Catalogue", path: "/catalogue" }, { name: category.name, path: basePath }])]
+  : [];
+---
+
+<Base title={seoTitle} description={description} canonical={canonical} noindex={noindex} jsonLd={jsonLd}>
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-extrabold">{heading}</h1>
+      {
+        !filters.q && (
+          <p class="mt-1 max-w-2xl text-sm text-muted">
+            {category ? `${category.name} ` : "Ordinateurs portables, téléphones, audio et accessoires "}
+            neufs et venant, en stock à Dakar. Livraison gratuite à Dakar, paiement à la livraison.
+          </p>
+        )
+      }
+    </div>
+  </div>
+
+  <div class="mt-5 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+    <!-- Filtres : repliés sous un bouton sur mobile, ouverts en colonne sur ordinateur (script ci-dessous). -->
+    <details class="group rounded-2xl border border-line bg-white lg:sticky lg:top-24" data-filters>
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold lg:cursor-default [&::-webkit-details-marker]:hidden">
+        <span class="flex items-center gap-2">
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M7 12h10M10 18h4" />
+          </svg>
+          Filtres
+          {activeCount > 0 && <span class="rounded-full bg-brand px-2 text-xs font-bold leading-5 text-white">{activeCount}</span>}
+        </span>
+        <svg viewBox="0 0 24 24" class="size-5 text-muted transition-transform group-open:rotate-180 lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+
+      <div class="divide-y divide-line border-t border-line text-sm">
+        {
+          categories.length > 0 && (
+            <nav aria-label="Catégories" class="px-3 py-3">
+              <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">Catégorie</p>
+              <a href={withParams({ page: undefined }, "/catalogue")} class={optionClass(filters.category === undefined)}>
+                <span class="flex items-center gap-2"><span class={radioClass(filters.category === undefined)} />Toutes</span>
+              </a>
+              {categories.map((c) => (
+                <a href={withParams({ page: undefined }, `/categorie/${c.slug}`)} class={optionClass(c.id === filters.category)} aria-current={c.id === filters.category ? "page" : undefined}>
+                  <span class="flex items-center gap-2"><span class={radioClass(c.id === filters.category)} />{c.name}</span>
+                  <span class="text-xs text-muted">{c.productCount}</span>
+                </a>
+              ))}
+            </nav>
+          )
+        }
+
+        {
+          hasPromos && (
+            <div class="px-3 py-3">
+              <a href={withParams({ promo: filters.promo ? undefined : 1, page: undefined })} class={optionClass(Boolean(filters.promo))} aria-current={filters.promo ? "true" : undefined}>
+                <span class="flex items-center gap-2"><span class={checkClass(Boolean(filters.promo))}>{filters.promo && <span class="text-[10px] font-bold leading-none text-white">✓</span>}</span>En promotion</span>
+                <span class="rounded bg-promo/10 px-1.5 text-xs font-bold text-promo">%</span>
+              </a>
+            </div>
+          )
+        }
+
+        {
+          tags.length > 0 && (
+            <nav aria-label="État" class="px-3 py-3">
+              <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">État</p>
+              <a href={withParams({ tag: undefined, page: undefined })} class={optionClass(filters.tag === undefined)}>
+                <span class="flex items-center gap-2"><span class={radioClass(filters.tag === undefined)} />Tous</span>
+              </a>
+              {tags.map((t) => (
+                <a href={withParams({ tag: t.id, page: undefined })} class={optionClass(t.id === filters.tag)} aria-current={t.id === filters.tag ? "true" : undefined}>
+                  <span class="flex items-center gap-2"><span class={radioClass(t.id === filters.tag)} />{tagLabel(t.name)}</span>
+                  <span class="text-xs text-muted">{t.productCount}</span>
+                </a>
+              ))}
+            </nav>
+          )
+        }
+
+        {
+          brands.length > 0 && (
+            <nav aria-label="Marque" class="px-3 py-3">
+              <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">Marque</p>
+              <a href={withParams({ brand: undefined, page: undefined })} class={optionClass(!filters.brand)}>
+                <span class="flex items-center gap-2"><span class={radioClass(!filters.brand)} />Toutes</span>
+              </a>
+              {brands.map((b) => (
+                <a href={withParams({ brand: b.slug, page: undefined })} class={optionClass(b.slug === filters.brand)} aria-current={b.slug === filters.brand ? "true" : undefined}>
+                  <span class="flex items-center gap-2"><span class={radioClass(b.slug === filters.brand)} />{b.name}</span>
+                  <span class="text-xs text-muted">{b.productCount}</span>
+                </a>
+              ))}
+            </nav>
+          )
+        }
+
+        <!-- Prix : tranches en un clic, ou montant libre (formulaire GET, sans JavaScript). -->
+        <nav aria-label="Prix" class="px-3 py-3">
+          <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">Prix (FCFA)</p>
+          {PRICE_RANGES.map((r) => {
+            const active = filters.minPrice === r.min && filters.maxPrice === r.max;
+            return (
+              <a
+                href={withParams(active ? { minPrice: undefined, maxPrice: undefined, page: undefined } : { minPrice: r.min, maxPrice: r.max, page: undefined })}
+                class={optionClass(active)}
+                aria-current={active ? "true" : undefined}
+              >
+                <span class="flex items-center gap-2"><span class={radioClass(active)} />{r.label}</span>
+              </a>
+            );
+          })}
+          <form method="get" action={basePath} class="mt-2 grid grid-cols-2 gap-2 px-2.5">
+            {filters.q && <input type="hidden" name="q" value={filters.q} />}
+            {filters.tag && <input type="hidden" name="tag" value={filters.tag} />}
+            {filters.promo && <input type="hidden" name="promo" value="1" />}
+            {filters.brand && <input type="hidden" name="brand" value={filters.brand} />}
+            {filters.sort !== "name" && <input type="hidden" name="sort" value={filters.sort} />}
+            <label class="min-w-0">
+              <span class="sr-only">Prix minimum (FCFA)</span>
+              <input name="minPrice" type="number" inputmode="numeric" min="0" step="1000" value={filters.minPrice} placeholder="Min"
+                class="w-full rounded-lg border border-line px-2.5 py-1.5" />
+            </label>
+            <label class="min-w-0">
+              <span class="sr-only">Prix maximum (FCFA)</span>
+              <input name="maxPrice" type="number" inputmode="numeric" min="0" step="1000" value={filters.maxPrice} placeholder="Max"
+                class="w-full rounded-lg border border-line px-2.5 py-1.5" />
+            </label>
+            <button type="submit" class="col-span-2 rounded-lg bg-night px-3 py-1.5 font-semibold text-white">Appliquer ce prix</button>
+          </form>
+        </nav>
+      </div>
+    </details>
+
+    <div class="mt-4 min-w-0 lg:mt-0">
+      {
+        chips.length > 0 && (
+          <ul class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            {chips.map((chip) => (
+              <li>
+                <a href={chip.href} class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-3 pr-2 font-medium hover:border-ink/30" aria-label={`Retirer le filtre ${chip.label}`}>
+                  {chip.label}
+                  <span class="flex size-4 items-center justify-center rounded-full bg-surface text-xs text-muted" aria-hidden="true">✕</span>
+                </a>
+              </li>
+            ))}
+            <li>
+              <a href={basePath} class="px-1 font-medium text-muted underline hover:text-ink">Tout effacer</a>
+            </li>
+          </ul>
+        )
+      }
+  {
+    result === null ? (
+      <div>
+        <Unavailable />
+      </div>
+    ) : result.items.length === 0 ? (
+      <div class="rounded-2xl border border-line bg-white p-6 text-center">
+        <p class="font-semibold">
+          {filters.q ? `Aucun produit ne correspond à « ${filters.q} ».` : "Aucun produit ne correspond."}
+        </p>
+        <p class="mt-1 text-sm text-muted">Nos arrivages changent souvent : demandez-nous, nous pouvons l'avoir.</p>
+        {askWhatsapp && (
+          <a
+            href={askWhatsapp}
+            rel="noopener"
+            class="mt-4 inline-block rounded-xl bg-[#25d366] px-5 py-2.5 font-semibold text-white"
+          >
+            Demander sur WhatsApp
+          </a>
+        )}
+        <a href="/catalogue" class="mt-3 block text-sm font-medium text-brand">Voir tout le catalogue</a>
+      </div>
+    ) : (
+      <>
+        {result.approximate && (
+          <p class="mb-3 rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">
+            Aucun produit ne contient tous les mots « {filters.q} ». Voici les produits les plus proches.
+          </p>
+        )}
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-2.5">
+          <p class="text-sm text-muted">
+            <strong class="text-ink">{result.total}</strong> produit{result.total > 1 ? "s" : ""}
+          </p>
+          {/* Le tri s'applique dès le choix (script ci-dessous) ; sans JavaScript, bouton OK. */}
+          <form method="get" action={basePath} class="flex items-center gap-2" data-autosubmit>
+            {filters.q && <input type="hidden" name="q" value={filters.q} />}
+            {filters.tag && <input type="hidden" name="tag" value={filters.tag} />}
+            {filters.promo && <input type="hidden" name="promo" value="1" />}
+            {filters.brand && <input type="hidden" name="brand" value={filters.brand} />}
+            {filters.minPrice && <input type="hidden" name="minPrice" value={filters.minPrice} />}
+            {filters.maxPrice && <input type="hidden" name="maxPrice" value={filters.maxPrice} />}
+            <label for="sort" class="text-sm text-muted">Trier par</label>
+            <select id="sort" name="sort" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium">
+              {PRODUCT_SORTS.map((s) => (
+                <option value={s} selected={s === filters.sort}>
+                  {s === "name" && filters.q ? "Pertinence" : SORT_LABELS[s]}
+                </option>
+              ))}
+            </select>
+            <noscript>
+              <button type="submit" class="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium">OK</button>
+            </noscript>
+          </form>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {result.items.map((p, i) => (
+            <ProductCard product={p} tags={tags} eager={i < 2} />
+          ))}
+        </div>
+
+        {result.pageCount > 1 && (
+          <nav aria-label="Pagination" class="mt-6 flex items-center justify-center gap-3 text-sm font-medium">
+            {result.page > 1 && (
+              <a href={withParams({ page: result.page - 1 })} rel="prev" class="rounded-lg border border-line bg-white px-4 py-2">
+                ← Précédent
+              </a>
+            )}
+            <span class="text-muted">
+              Page {result.page} / {result.pageCount}
+            </span>
+            {result.page < result.pageCount && (
+              <a href={withParams({ page: result.page + 1 })} rel="next" class="rounded-lg border border-line bg-white px-4 py-2">
+                Suivant →
+              </a>
+            )}
+          </nav>
+        )}
+      </>
+    )
+  }
+    </div>
+  </div>
+</Base>
+
+<script>
+  // Ordinateur : panneau des filtres toujours ouvert (sur mobile, il reste replié sous le bouton « Filtres »).
+  const filtersPanel = document.querySelector<HTMLDetailsElement>("details[data-filters]");
+  const desktop = window.matchMedia("(min-width: 1024px)");
+  const syncFilters = () => {
+    if (filtersPanel) filtersPanel.open = desktop.matches;
+  };
+  syncFilters();
+  desktop.addEventListener("change", syncFilters);
+  filtersPanel?.querySelector("summary")?.addEventListener("click", (event) => {
+    if (desktop.matches) event.preventDefault();
+  });
+
+  // Tri appliqué dès que le client choisit une option.
+  for (const select of document.querySelectorAll<HTMLSelectElement>("form[data-autosubmit] select")) {
+    select.addEventListener("change", () => select.form?.requestSubmit());
+  }
+</script>

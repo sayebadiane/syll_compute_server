@@ -1,0 +1,78 @@
+---
+import type { Product, Tag } from "@syll/shared";
+import { discountPercent } from "../lib/format";
+import Price from "./Price.astro";
+import Stars from "./Stars.astro";
+import ProductImage from "./ProductImage.astro";
+import TagBadge from "./TagBadge.astro";
+
+interface Props {
+  product: Product;
+  /** Étiquettes publiques (pour afficher « Venant », « Neuf »…). */
+  tags?: Tag[];
+  eager?: boolean;
+}
+
+const { product, tags = [], eager } = Astro.props;
+const productTags = tags.filter((t) => product.tagIds.includes(t.id));
+const discount = discountPercent(product.price, product.compareAtPrice);
+---
+
+<!-- Toute la carte mène à la fiche (lien étiré) ; le bouton « Ajouter » reste cliquable au-dessus. -->
+<article class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-xl hover:shadow-brand/10">
+  <div class="relative bg-white p-2">
+    <div class="transition-transform duration-300 group-hover:scale-[1.03]">
+      <ProductImage product={product} variant="card" eager={eager} />
+    </div>
+    {
+      productTags.length > 0 && (
+        <div class="absolute left-2 top-2 flex flex-wrap gap-1">
+          {productTags.map((t) => (
+            <TagBadge tag={t} />
+          ))}
+        </div>
+      )
+    }
+    {
+      discount && (
+        <span class="absolute right-2 top-2 rounded-lg bg-promo px-2 py-0.5 text-xs font-bold text-white shadow">-{discount} %</span>
+      )
+    }
+  </div>
+  <div class="flex flex-1 flex-col gap-1 border-t border-line/70 p-3">
+    <h3 class="text-sm font-semibold leading-snug line-clamp-2">
+      <a href={`/produit/${product.slug}`} class="after:absolute after:inset-0 group-hover:text-brand">{product.name}</a>
+    </h3>
+    {
+      product.rating && (
+        <p class="flex items-center gap-1 text-xs text-muted">
+          <Stars value={product.rating.average} /> ({product.rating.count})
+        </p>
+      )
+    }
+    <div class="mt-auto pt-1">
+      <Price price={product.price} compareAtPrice={product.compareAtPrice} />
+    </div>
+    <div class="flex items-center justify-between gap-2">
+      <!-- La quantité disponible n'est jamais affichée : seulement « En stock ». -->
+      <p class="flex items-center gap-1 text-xs font-medium text-ok">
+        <span class="size-1.5 rounded-full bg-ok" aria-hidden="true"></span>
+        En stock
+      </p>
+      <form method="post" action="/panier" class="relative z-10">
+        <input type="hidden" name="action" value="add" />
+        <input type="hidden" name="productId" value={product.id} />
+        <button
+          type="submit"
+          class="flex size-9 items-center justify-center rounded-xl bg-brand text-white transition hover:bg-brand-dark"
+          aria-label={`Ajouter ${product.name} au panier`}
+          title="Ajouter au panier"
+        >
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2" /><path d="M14 10.5v4M12 12.5h4" />
+          </svg>
+        </button>
+      </form>
+    </div>
+  </div>
+</article>
