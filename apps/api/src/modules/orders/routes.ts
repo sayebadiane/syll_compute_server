@@ -9,7 +9,7 @@ import { CartChangedError, OrderCodeConflictError, type OrderService, PriceChang
 /** Texte saisi par le client : espaces superflus retirés, caractères de contrôle interdits. */
 const text = (min: number, max: number) =>
   z
-    .string({ required_error: "Champ obligatoire", invalid_type_error: "Champ obligatoire" })
+    .string({ error: "Champ obligatoire" })
     .trim()
     .min(min, min > 1 ? `Au moins ${min} caractères` : "Champ obligatoire")
     .max(max, `${max} caractères maximum`)
