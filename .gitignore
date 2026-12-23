@@ -5,3 +5,10 @@ dist/
 !.env.example
 *.log
 .astro/
+
+# Cache local de pnpm
+.pnpm-store/
+
+# Fichiers verrou LibreOffice / Excel
+.~lock.*#
+~$*
