@@ -3,6 +3,7 @@ import type {
   CartItem,
   CartQuote,
   Category,
+  OrderConflictReason,
   OrderRequest,
   OrderResult,
   Product,
@@ -58,7 +59,9 @@ async function post(path: string, body: unknown, headers: Record<string, string>
 export type PlaceOrderOutcome =
   | { ok: true; result: OrderResult }
   | { ok: false; kind: "invalid"; fields: Record<string, string> }
-  | { ok: false; kind: "cart_changed"; quote?: CartQuote; message: string }
+  | { ok: false; kind: "cart_changed" }
+  | { ok: false; kind: "code_conflict" }
+  | { ok: false; kind: "price_changed"; quote: CartQuote }
   | { ok: false; kind: "rate_limited" | "unavailable"; message: string };
 
 export type SubmitReviewOutcome =
@@ -150,7 +153,9 @@ export const api = {
     if (res.status === 201) return { ok: true, result: body as unknown as OrderResult };
     if (res.status === 400) return { ok: false, kind: "invalid", fields: (body.fields as Record<string, string>) ?? {} };
     if (res.status === 409) {
-      return { ok: false, kind: "cart_changed", quote: body.quote as CartQuote | undefined, message: String(body.error ?? "") };
+      const reason = body.reason as OrderConflictReason | undefined;
+      if (reason === "price_changed") return { ok: false, kind: "price_changed", quote: body.quote as CartQuote };
+      return { ok: false, kind: reason === "code_conflict" ? "code_conflict" : "cart_changed" };
     }
     if (res.status === 429) return { ok: false, kind: "rate_limited", message: String(body.error ?? "") };
     return { ok: false, kind: "unavailable", message: "Le service de commande ne répond pas. Réessayez dans un instant." };

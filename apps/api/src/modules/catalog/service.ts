@@ -1,5 +1,6 @@
 import { matchTerms, queryTerms } from "../../lib/search.js";
 import { slugify } from "../../lib/slug.js";
+import { createStaleCache } from "../../lib/stale-cache.js";
 import type { Brand, Catalog, CatalogSource, Category, Product, ProductPage, ProductSort, Review, Tag } from "./types.js";
 
 /** « HP » -> « hp », « Hewlett Packard » -> « hewlett-packard » */
@@ -40,66 +41,44 @@ interface Options {
   ttlMs: number;
   /** Durée du cache des avis (plus courte que celle du catalogue). */
   reviewsTtlMs?: number;
+  /** Attente maximale d'Odoo quand une ancienne version du catalogue peut être servie. */
+  refreshWaitMs?: number;
   now?: () => number;
   onRefreshError?: (err: unknown) => void;
 }
 
 /**
  * Catalogue complet gardé en mémoire et rafraîchi après `ttlMs`.
- * Si Odoo ne répond pas, on continue de servir la dernière version connue.
+ * Si Odoo tarde ou ne répond pas, on continue de servir la dernière version connue.
  */
-export function createCatalogService(source: CatalogSource, { ttlMs, now = Date.now, onRefreshError, reviewsTtlMs = 60_000 }: Options) {
-  let cached: { catalog: Catalog; expiresAt: number } | null = null;
-  let inFlight: Promise<Catalog> | null = null;
-
-  function refresh(): Promise<Catalog> {
-    inFlight ??= source
-      .fetchCatalog()
-      .then((catalog) => {
-        cached = { catalog, expiresAt: now() + ttlMs };
-        return catalog;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-    return inFlight;
-  }
+export function createCatalogService(source: CatalogSource, { ttlMs, now = Date.now, onRefreshError, reviewsTtlMs = 60_000, refreshWaitMs }: Options) {
+  const catalogCache = createStaleCache({
+    load: () => source.fetchCatalog(),
+    ttlMs,
+    now,
+    onError: onRefreshError,
+    maxWaitMs: refreshWaitMs,
+  });
 
   async function getCatalog(): Promise<Catalog> {
-    if (cached && now() < cached.expiresAt) return cached.catalog;
     try {
-      return await refresh();
+      return await catalogCache.get();
     } catch (err) {
-      if (cached) {
-        onRefreshError?.(err);
-        return cached.catalog;
-      }
       throw new CatalogUnavailableError(err);
     }
   }
 
-  // Avis : cache court et séparé. En cas d'erreur, on garde la dernière liste connue (ou celle du catalogue).
-  let reviewsCache: { value: Map<number, Review[]>; expiresAt: number } | null = null;
-  let reviewsInFlight: Promise<Map<number, Review[]>> | null = null;
-  async function freshReviews(): Promise<Map<number, Review[]> | null> {
-    if (!source.fetchReviews) return null;
-    if (reviewsCache && now() < reviewsCache.expiresAt) return reviewsCache.value;
-    reviewsInFlight ??= source
-      .fetchReviews()
-      .then((value) => {
-        reviewsCache = { value, expiresAt: now() + reviewsTtlMs };
-        return value;
-      })
-      .finally(() => {
-        reviewsInFlight = null;
-      });
-    try {
-      return await reviewsInFlight;
-    } catch (err) {
-      onRefreshError?.(err);
-      return reviewsCache?.value ?? null;
-    }
-  }
+  // Avis : cache court et séparé ; à défaut, ceux lus avec le catalogue.
+  const { fetchReviews } = source;
+  const reviewsCache =
+    fetchReviews &&
+    createStaleCache({
+      load: () => fetchReviews.call(source),
+      ttlMs: reviewsTtlMs,
+      now,
+      onError: onRefreshError,
+      maxWaitMs: refreshWaitMs,
+    });
 
   return {
     getCatalog,
@@ -198,7 +177,7 @@ export function createCatalogService(source: CatalogSource, { ttlMs, now = Date.
       const { products, reviews } = await getCatalog();
       const product = products.find((p) => p.id === productId);
       if (!product) return null;
-      return ((await freshReviews()) ?? reviews).get(product.templateId) ?? [];
+      return (reviewsCache ? await reviewsCache.get(reviews) : reviews).get(product.templateId) ?? [];
     },
 
     /** Marques présentes en stock (dans une catégorie si précisée), de la plus fournie à la moins fournie. */
