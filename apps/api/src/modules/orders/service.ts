@@ -7,15 +7,24 @@ import {
   orderReference,
   PAYMENT_LABELS,
 } from "@syll/shared";
+import { createKeyLock } from "../../lib/key-lock.js";
 import { formatSenegalPhone } from "../../lib/phone.js";
 import { mergeItems, quoteCart } from "../cart/quote.js";
 import type { OrderGateway } from "./gateway.js";
 
-/** Le panier n'est plus valable (rupture, stock insuffisant) : le site doit le réafficher. */
+/** Le panier n'est plus valable (produit retiré de la vente) : le site doit le réafficher. */
 export class CartChangedError extends Error {
   constructor(readonly quote: CartQuote) {
     super("Le panier a changé");
     this.name = "CartChangedError";
+  }
+}
+
+/** Les prix ont changé depuis l'affichage : le client doit confirmer le nouveau total. */
+export class PriceChangedError extends Error {
+  constructor(readonly quote: CartQuote) {
+    super("Le prix a changé");
+    this.name = "PriceChangedError";
   }
 }
 
@@ -48,51 +57,60 @@ function orderNotes(order: ValidOrder): string {
 }
 
 export function createOrderService(gateway: OrderGateway, log: { warn: (obj: object, msg: string) => void }) {
+  const withLock = createKeyLock();
+
+  async function createOrder(order: ValidOrder): Promise<OrderResult> {
+    const reference = orderReference(order.code);
+    const partnerId = await gateway.findPartnerByPhone(order.customer.phone);
+
+    const existing = await gateway.findOrder(reference);
+    if (existing) {
+      if (existing.partnerId !== partnerId) throw new OrderCodeConflictError();
+      return { reference, total: existing.total, lines: existing.lines };
+    }
+
+    const items = mergeItems(order.items);
+    const quote = quoteCart(items, await gateway.fetchProducts(items.map((i) => i.productId)));
+    if (!quote.valid) throw new CartChangedError(quote);
+    // Jamais de facture à un prix que le client n'a pas vu.
+    if (quote.total !== order.expectedTotal) throw new PriceChangedError(quote);
+
+    const customerId =
+      partnerId ??
+      (await gateway.createPartner({
+        name: order.customer.name,
+        phone: formatSenegalPhone(order.customer.phone),
+        street: order.delivery.address,
+        city: order.delivery.city,
+      }));
+
+    const invoice = await gateway.createDraftInvoice({
+      partnerId: customerId,
+      reference,
+      lines: quote.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })),
+      notesHtml: orderNotes(order),
+    });
+
+    if (invoice.total !== quote.total) {
+      // Ex. taxe du produit modifiée dans Odoo : le vendeur verra le bon montant dans la facture.
+      log.warn({ reference, expected: quote.total, odoo: invoice.total }, "total Odoo différent du total calculé");
+    }
+
+    return {
+      reference,
+      total: invoice.total,
+      lines: quote.lines.map((l) => ({ name: l.name, quantity: l.quantity, lineTotal: l.lineTotal })),
+    };
+  }
+
   return {
     /**
-     * Crée la commande (facture brouillon) après revérification du stock et des prix dans Odoo.
-     * Idempotent : renvoyer le même code renvoie la commande déjà créée.
+     * Crée la commande (facture brouillon) après revérification des produits et des prix dans Odoo.
+     * Idempotent : renvoyer le même code renvoie la commande déjà créée. Les envois simultanés d'un
+     * même code ou d'un même téléphone sont traités l'un après l'autre : ni facture ni client en double.
      */
-    async placeOrder(order: ValidOrder): Promise<OrderResult> {
-      const reference = orderReference(order.code);
-      const partnerId = await gateway.findPartnerByPhone(order.customer.phone);
-
-      const existing = await gateway.findOrder(reference);
-      if (existing) {
-        if (existing.partnerId !== partnerId) throw new OrderCodeConflictError();
-        return { reference, total: existing.total, lines: existing.lines };
-      }
-
-      const items = mergeItems(order.items);
-      const quote = quoteCart(items, await gateway.fetchProducts(items.map((i) => i.productId)));
-      if (!quote.valid) throw new CartChangedError(quote);
-
-      const customerId =
-        partnerId ??
-        (await gateway.createPartner({
-          name: order.customer.name,
-          phone: formatSenegalPhone(order.customer.phone),
-          street: order.delivery.address,
-          city: order.delivery.city,
-        }));
-
-      const invoice = await gateway.createDraftInvoice({
-        partnerId: customerId,
-        reference,
-        lines: quote.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })),
-        notesHtml: orderNotes(order),
-      });
-
-      if (invoice.total !== quote.total) {
-        // Ex. taxe du produit modifiée dans Odoo : le vendeur verra le bon montant dans la facture.
-        log.warn({ reference, expected: quote.total, odoo: invoice.total }, "total Odoo différent du total calculé");
-      }
-
-      return {
-        reference,
-        total: invoice.total,
-        lines: quote.lines.map((l) => ({ name: l.name, quantity: l.quantity, lineTotal: l.lineTotal })),
-      };
+    placeOrder(order: ValidOrder): Promise<OrderResult> {
+      return withLock(`code:${order.code}`, () => withLock(`phone:${order.customer.phone}`, () => createOrder(order)));
     },
   };
 }

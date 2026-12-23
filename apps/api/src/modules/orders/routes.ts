@@ -1,10 +1,10 @@
 import rateLimit from "@fastify/rate-limit";
-import { ORDER_CODE_PATTERN, PAYMENT_METHODS, SENEGAL_REGIONS } from "@syll/shared";
+import { type CartQuote, ORDER_CODE_PATTERN, type OrderConflictReason, PAYMENT_METHODS, SENEGAL_REGIONS } from "@syll/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { normalizeSenegalPhone } from "../../lib/phone.js";
 import { cartItemsSchema } from "../cart/schema.js";
-import { CartChangedError, OrderCodeConflictError, type OrderService } from "./service.js";
+import { CartChangedError, OrderCodeConflictError, type OrderService, PriceChangedError } from "./service.js";
 
 /** Texte saisi par le client : espaces superflus retirés, caractères de contrôle interdits. */
 const text = (min: number, max: number) =>
@@ -32,6 +32,7 @@ const orderSchema = z
     paymentMethod: z.enum(PAYMENT_METHODS),
     note: text(1, 500).optional(),
     items: cartItemsSchema,
+    expectedTotal: z.number().int().nonnegative(),
   });
 
 /** Champs en erreur, sous forme « customer.phone » -> message, pour réafficher le formulaire. */
@@ -58,6 +59,8 @@ export async function orderRoutes(app: FastifyInstance, { orders, rateLimitMax }
     }),
   });
 
+  const conflict = (reason: OrderConflictReason, error: string, quote?: CartQuote) => ({ error, reason, quote });
+
   app.post("/orders", async (request, reply) => {
     const parsed = orderSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -70,10 +73,13 @@ export async function orderRoutes(app: FastifyInstance, { orders, rateLimitMax }
       return reply.code(201).send(result);
     } catch (err) {
       if (err instanceof CartChangedError) {
-        return reply.code(409).send({ error: "Certains produits ne sont plus disponibles", quote: err.quote });
+        return reply.code(409).send(conflict("unavailable", "Certains produits ne sont plus disponibles", err.quote));
+      }
+      if (err instanceof PriceChangedError) {
+        return reply.code(409).send(conflict("price_changed", "Le prix a changé", err.quote));
       }
       if (err instanceof OrderCodeConflictError) {
-        return reply.code(409).send({ error: "Rechargez la page de commande et réessayez." });
+        return reply.code(409).send(conflict("code_conflict", "Ce numéro de commande est déjà utilisé."));
       }
       throw err;
     }

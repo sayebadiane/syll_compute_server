@@ -17,10 +17,20 @@ export function writeCart(Astro: AstroGlobal, items: CartItem[]): void {
   Astro.cookies.set(CART_COOKIE, serializeCart(items), { path: "/", maxAge: 60 * 60 * 24 * 30, sameSite: "lax", secure });
 }
 
-/** IP du client : derrière Caddy, la première adresse de X-Forwarded-For. */
-export function clientIp(Astro: AstroGlobal): string {
-  const forwarded = Astro.request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || Astro.clientAddress;
+let warnedMissingIp = false;
+
+/**
+ * IP du client, écrite par le reverse proxy dans X-Client-IP (voir infra/Caddyfile.demo).
+ * X-Forwarded-For n'est pas lu : le client peut y mettre ce qu'il veut et contourner les limites d'envoi.
+ */
+export function clientIp(Astro: Pick<AstroGlobal, "request" | "clientAddress">): string {
+  const ip = Astro.request.headers.get("x-client-ip")?.trim();
+  if (ip) return ip;
+  if (secure && !warnedMissingIp) {
+    warnedMissingIp = true;
+    console.warn("X-Client-IP absent : le reverse proxy doit le fournir, sinon les limites d'envoi sont contournables.");
+  }
+  return Astro.clientAddress;
 }
 
 /** Récapitulatif affiché sur la page de confirmation (le client voit ses propres données). */

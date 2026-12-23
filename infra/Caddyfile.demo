@@ -3,6 +3,8 @@
 {
 	servers {
 		trusted_proxies static private_ranges
+		# IP réelle du visiteur : Cloudflare écrase toujours cet en-tête, contrairement à X-Forwarded-For.
+		client_ip_headers Cf-Connecting-Ip
 	}
 }
 
@@ -22,6 +24,9 @@
 		respond 404
 	}
 	handle {
-		reverse_proxy syll-web-demo:4321
+		reverse_proxy syll-web-demo:4321 {
+			# Remplace toute valeur envoyée par le client.
+			header_up X-Client-IP {client_ip}
+		}
 	}
 }

@@ -5,6 +5,7 @@ import {
   SENEGAL_REGIONS,
   type SenegalRegion,
   ORDER_CODE_PATTERN,
+  type CartQuote,
   type OrderRequest,
   PAYMENT_LABELS,
   PAYMENT_METHODS,
@@ -36,6 +37,8 @@ const values = {
 };
 let fields: Record<string, string> = {};
 let formError = "";
+/** Panier aux prix du moment, renvoyé par l'API quand ils ont changé (le catalogue en cache peut être en retard). */
+let updatedQuote: CartQuote | null = null;
 
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
@@ -60,6 +63,8 @@ if (Astro.request.method === "POST") {
     paymentMethod: values.paymentMethod,
     note: values.note || undefined,
     items,
+    // Total vu par le client ; absent ou illisible, l'API fait reconfirmer.
+    expectedTotal: /^\d{1,12}$/.test(field("total")) ? Number(field("total")) : 0,
   };
   const outcome = await api.placeOrder(order, clientIp(Astro));
 
@@ -78,13 +83,19 @@ if (Astro.request.method === "POST") {
   if (outcome.kind === "invalid") {
     fields = outcome.fields;
     formError = "Merci de corriger les champs signalés.";
+  } else if (outcome.kind === "price_changed") {
+    updatedQuote = outcome.quote;
+    formError = `Le prix a changé : le total est maintenant de ${formatPrice(outcome.quote.total)}. Vérifiez le récapitulatif, puis confirmez à nouveau.`;
+  } else if (outcome.kind === "code_conflict") {
+    values.code = newOrderCode();
+    formError = "La commande n'a pas pu être enregistrée. Confirmez à nouveau.";
   } else {
     formError = outcome.message;
   }
-  Astro.response.status = outcome.kind === "invalid" ? 400 : outcome.kind === "rate_limited" ? 429 : 503;
+  Astro.response.status = { invalid: 400, price_changed: 409, code_conflict: 409, rate_limited: 429, unavailable: 503 }[outcome.kind];
 }
 
-const quote = await loadOrUnavailable(Astro, () => api.quoteCart(items));
+const quote = updatedQuote ?? await loadOrUnavailable(Astro, () => api.quoteCart(items));
 if (quote && !quote.valid) return Astro.redirect("/panier?modifie=1", 303);
 
 const errorFor = (key: string) => fields[key];
@@ -104,6 +115,7 @@ const inputClass = (key: string) =>
       <div class="mt-4 grid gap-5 md:grid-cols-[1fr_20rem] md:items-start">
         <form method="post" class="space-y-5" novalidate>
           <input type="hidden" name="code" value={values.code} />
+          <input type="hidden" name="total" value={quote.total} />
 
           {formError && (
             <p role="alert" class="rounded-lg bg-warn/10 px-3 py-2 text-sm font-medium text-warn">

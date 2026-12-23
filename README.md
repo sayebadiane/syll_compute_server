@@ -48,8 +48,12 @@ docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /a
 En production, seul `/img` est exposé au public par le reverse proxy : `/api` n'est appelé que par
 le serveur du site, qui transmet l'IP du client dans `X-Client-IP`.
 
+Le reverse proxy **doit** écrire lui-même `X-Client-IP` vers le site, en remplaçant toute valeur reçue
+(modèle : `infra/Caddyfile.demo`) : les limites de commandes et d'avis en dépendent.
+
 Règle d'affichage : produit vendable, stockable, avec stock disponible > 0. Catalogue en cache
-`CATALOG_CACHE_TTL` secondes ; si Odoo ne répond plus, la dernière version connue reste servie.
+`CATALOG_CACHE_TTL` secondes ; si Odoo tarde plus d'une seconde ou ne répond plus, la dernière version
+connue reste servie (tant que l'API n'est pas redémarrée).
 
 ## Odoo (offre gratuite : Point de Vente + Facturation)
 
@@ -59,7 +63,9 @@ décrémenté automatiquement.
 
 Une commande du site = facture brouillon dont la **Référence** est `SCS-XXXXXXXX` ; zone de livraison,
 adresse, mode de paiement et remarque sont dans les **Conditions générales** (notes) de la facture.
-Le code est généré à l'affichage du formulaire : un double envoi ne crée jamais deux factures.
+Le code est généré à l'affichage du formulaire : un double envoi, même simultané, ne crée pas deux
+factures. Ce verrou est en mémoire : ne lancer **qu'une seule instance** de l'API.
+Si le prix a changé depuis l'affichage, le client doit confirmer le nouveau total.
 
 ## Lien de démonstration (temporaire)
 

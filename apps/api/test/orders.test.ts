@@ -37,6 +37,7 @@ const validOrder = (overrides: Partial<OrderRequest> = {}): OrderRequest => ({
   delivery: { region: "Dakar", city: "Dakar", address: "Sicap Liberté 6, villa 12" },
   paymentMethod: "cash",
   items: [{ productId: 6, quantity: 2 }],
+  expectedTotal: 320_000,
   ...overrides,
 });
 
@@ -118,6 +119,43 @@ describe("placeOrder", () => {
     expect(gateway.createDraftInvoice).toHaveBeenCalledTimes(1);
   });
 
+  it("ne crée ni facture ni client en double si deux envois arrivent en même temps", async () => {
+    const { gateway } = fakeGateway();
+    const service = createOrderService(gateway, silentLog);
+    const [first, second] = await Promise.all([service.placeOrder(validOrder()), service.placeOrder(validOrder())]);
+    expect(second).toMatchObject({ reference: first.reference, total: first.total });
+    expect(gateway.createPartner).toHaveBeenCalledTimes(1);
+    expect(gateway.createDraftInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("crée un seul client pour deux commandes simultanées du même téléphone", async () => {
+    const { gateway } = fakeGateway();
+    const service = createOrderService(gateway, silentLog);
+    await Promise.all([service.placeOrder(validOrder()), service.placeOrder(validOrder({ code: "AAAAAAA2" }))]);
+    expect(gateway.createPartner).toHaveBeenCalledTimes(1);
+    expect(gateway.createDraftInvoice).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse, sans rien créer, si le prix a changé depuis l'affichage", async () => {
+    const { gateway } = fakeGateway([{ ...hp840, price: 200_000 }]);
+    const service = createOrderService(gateway, silentLog);
+    await expect(service.placeOrder(validOrder())).rejects.toMatchObject({ name: "PriceChangedError", quote: { total: 400_000 } });
+    expect(gateway.createPartner).not.toHaveBeenCalled();
+    expect(gateway.createDraftInvoice).not.toHaveBeenCalled();
+
+    // Le client confirme le nouveau total avec le même code.
+    await expect(service.placeOrder(validOrder({ expectedTotal: 400_000 }))).resolves.toMatchObject({ total: 400_000 });
+  });
+
+  it("rend la commande déjà créée même si le prix a changé ensuite", async () => {
+    const products = [{ ...hp840 }];
+    const { gateway } = fakeGateway(products);
+    const service = createOrderService(gateway, silentLog);
+    await service.placeOrder(validOrder());
+    products[0]!.price = 200_000;
+    await expect(service.placeOrder(validOrder())).resolves.toMatchObject({ total: 320_000 });
+  });
+
   it("refuse de réutiliser le code de commande d'un autre client", async () => {
     const { gateway } = fakeGateway();
     const service = createOrderService(gateway, silentLog);
@@ -129,7 +167,7 @@ describe("placeOrder", () => {
 
   it("accepte une quantité supérieure au stock saisi dans Odoo", async () => {
     const { gateway } = fakeGateway();
-    const result = await createOrderService(gateway, silentLog).placeOrder(validOrder({ items: [{ productId: 7, quantity: 3 }] }));
+    const result = await createOrderService(gateway, silentLog).placeOrder(validOrder({ items: [{ productId: 7, quantity: 3 }], expectedTotal: 630_000 }));
     expect(result.total).toBe(630_000);
   });
 
@@ -187,7 +225,7 @@ describe("POST /api/orders", () => {
 
   it("ignore un prix envoyé par le navigateur", async () => {
     const { gateway } = fakeGateway();
-    const res = await post(appWith(gateway), { ...validOrder(), items: [{ productId: 6, quantity: 1, price: 1 }] });
+    const res = await post(appWith(gateway), { ...validOrder(), items: [{ productId: 6, quantity: 1, price: 1 }], expectedTotal: 160_000 });
     expect(res.statusCode).toBe(201);
     expect(res.json().total).toBe(160_000);
   });
@@ -196,7 +234,15 @@ describe("POST /api/orders", () => {
     const { gateway } = fakeGateway();
     const res = await post(appWith(gateway), validOrder({ items: [{ productId: 99, quantity: 1 }] }));
     expect(res.statusCode).toBe(409);
+    expect(res.json().reason).toBe("unavailable");
     expect(res.json().quote.lines[0]).toMatchObject({ productId: 99, problem: "unavailable" });
+  });
+
+  it("renvoie le nouveau total (409) si le prix a changé", async () => {
+    const { gateway } = fakeGateway();
+    const res = await post(appWith(gateway), validOrder({ expectedTotal: 300_000 }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ reason: "price_changed", quote: { total: 320_000, valid: true } });
   });
 
   it("limite le nombre de commandes par client (429)", async () => {

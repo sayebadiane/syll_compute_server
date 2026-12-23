@@ -62,6 +62,19 @@ describe("cache", () => {
     await expect(service.getProduct(7)).resolves.toMatchObject({ name: "HP Zbook 14" });
   });
 
+  it("sert l'ancienne version sans attendre si la source ne répond plus", async () => {
+    let time = 0;
+    const fetchCatalog = vi.fn(async () => sampleCatalog);
+    const fetchReviews = vi.fn(() => new Promise<never>(() => {}));
+    const service = createCatalogService({ fetchCatalog, fetchReviews }, { ttlMs: 60_000, refreshWaitMs: 20, now: () => time });
+    await service.getCatalog();
+    fetchCatalog.mockImplementation(() => new Promise<never>(() => {}));
+    time += 61_000;
+    await expect(service.getProduct(7)).resolves.toMatchObject({ name: "HP Zbook 14" });
+    await expect(service.getReviews(7)).resolves.toEqual([]);
+    expect(fetchCatalog).toHaveBeenCalledTimes(2);
+  });
+
   it("signale l'indisponibilité s'il n'y a encore aucune version en cache", async () => {
     const { service, fetchCatalog } = setup();
     fetchCatalog.mockRejectedValueOnce(new Error("Odoo hors ligne"));

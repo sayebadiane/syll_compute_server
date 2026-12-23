@@ -90,7 +90,12 @@ export interface OrderRequest {
   paymentMethod: PaymentMethod;
   note?: string;
   items: CartItem[];
+  /** Total affiché au client : si le total recalculé diffère, la commande est refusée (409). */
+  expectedTotal: number;
 }
+
+/** Motif d'un refus 409 : le site corrige le panier, fait reconfirmer le prix ou change de code. */
+export type OrderConflictReason = "unavailable" | "price_changed" | "code_conflict";
 
 export interface OrderResult {
   reference: string;
