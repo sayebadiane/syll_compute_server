@@ -3,8 +3,19 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
+    "lint": "eslint . --max-warnings=0",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "check-odoo": "pnpm --filter @syll/api check-odoo"
+    "check-odoo": "pnpm --filter @syll/api check-odoo",
+    "build": "pnpm --filter @syll/web build"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "globals": "^17.15.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

@@ -4,7 +4,7 @@ const priceFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0
 
 /** 160000 -> "160 000 FCFA" (espaces insécables : le prix ne se coupe jamais en deux lignes). */
 export function formatPrice(amount: number): string {
-  return `${priceFormatter.format(amount)} FCFA`;
+  return `${priceFormatter.format(amount)}\u00a0FCFA`;
 }
 
 /** URL d'une image produit ; ?v= change quand le produit est modifié, ce qui permet un cache long. */

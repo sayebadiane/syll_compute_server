@@ -12,6 +12,8 @@ import { createOdooClient } from "./odoo/client.js";
 const config = loadConfig();
 const odoo = createOdooClient({ url: config.ODOO_URL, db: config.ODOO_DB, apiKey: config.ODOO_API_KEY });
 
+// Déclarée avant son affectation : les rappels ci-dessous la lisent (app?.log) une fois le serveur construit.
+// eslint-disable-next-line prefer-const
 let app: ReturnType<typeof buildApp> | undefined;
 const catalogSource = createOdooCatalogSource(odoo, {
   promoPricelist: config.PROMO_PRICELIST,

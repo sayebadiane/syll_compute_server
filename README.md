@@ -26,6 +26,7 @@ docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /a
 |---|---|
 | `pnpm install` | installe les dépendances |
 | `pnpm test` | tests unitaires |
+| `pnpm lint` | analyse du code (ESLint) |
 | `pnpm typecheck` | vérification TypeScript |
 | `pnpm check-odoo` | vérifie la connexion à Odoo (lecture seule) |
 | `pnpm --filter @syll/api dev` | lance l'API sur http://localhost:3000 (`/health`) |
