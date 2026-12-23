@@ -1,6 +1,9 @@
 {
   "name": "syll-computer",
   "private": true,
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "lint": "eslint . --max-warnings=0",

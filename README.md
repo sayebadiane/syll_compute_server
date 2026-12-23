@@ -16,7 +16,7 @@ Le fichier `.env` n'est jamais commité.
 
 ## Commandes
 
-Node 22 et pnpm (via `corepack enable`) sont nécessaires. Sans Node installé, préfixer avec Docker :
+Node 22.23.4 ou plus et pnpm (via `corepack enable`) sont nécessaires. Sans Node installé, préfixer avec Docker :
 
 ```bash
 docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:22-alpine sh

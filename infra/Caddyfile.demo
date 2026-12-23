@@ -16,6 +16,8 @@
 	# Lien provisoire : ne doit pas apparaître dans Google.
 	header X-Robots-Tag "noindex, nofollow"
 	header -Server
+	# Fichiers statiques et photos ; les pages ajoutent elles-mêmes leurs autres en-têtes.
+	header X-Content-Type-Options "nosniff"
 
 	handle /img/* {
 		reverse_proxy syll-api:3000

@@ -41,6 +41,11 @@ export function buildApp({ config, catalog, images, orders, reviews }: AppDeps) 
     return reply.code(status).send({ error: err.message });
   });
 
+  // Photos servies directement au public : le navigateur ne doit pas en deviner le type.
+  app.addHook("onSend", async (_request, reply) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+  });
+
   app.get("/health", async () => ({ status: "ok" }));
   app.register(catalogRoutes, { prefix: "/api", catalog });
   app.register(cartRoutes, { prefix: "/api", catalog });

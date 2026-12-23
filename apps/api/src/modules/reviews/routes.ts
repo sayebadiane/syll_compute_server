@@ -8,13 +8,13 @@ import { publicAuthorName, type ReviewGateway, reviewSubject } from "./odoo-revi
 
 const reviewSchema = z.object({
   productId: z.number().int().positive(),
-  name: z.string({ required_error: "Champ obligatoire" }).trim().min(2, "Au moins 2 caractères").max(60),
+  name: z.string({ error: "Champ obligatoire" }).trim().min(2, "Au moins 2 caractères").max(60),
   phone: z
-    .string({ required_error: "Champ obligatoire" })
+    .string({ error: "Champ obligatoire" })
     .transform((v, ctx) => normalizeSenegalPhone(v) ?? (ctx.addIssue({ code: "custom", message: "Numéro sénégalais invalide" }), z.NEVER)),
-  rating: z.number({ invalid_type_error: "Choisissez une note" }).int().min(MIN_RATING, "Choisissez une note").max(MAX_RATING),
+  rating: z.number({ error: "Choisissez une note" }).int().min(MIN_RATING, "Choisissez une note").max(MAX_RATING),
   comment: z
-    .string({ required_error: "Champ obligatoire" })
+    .string({ error: "Champ obligatoire" })
     .trim()
     .min(10, "Au moins 10 caractères")
     .max(1000, "1000 caractères maximum")
